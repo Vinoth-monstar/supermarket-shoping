@@ -70,6 +70,7 @@ export function makeTrolley(T, m) {
   for (const z of [-1.09, -.904, -.72]) rod(handle, [-.278, -.425, z], [.278, -.425, z], .009)
   finish()
 
+  const guards = group.children.filter(mesh => mesh.material === handle || mesh.material === trim)
   const contents = new T.Group()
   group.add(contents)
   // Stagger the rows and stack smaller packs across the top. Reserve the
@@ -182,6 +183,30 @@ export function makeTrolley(T, m) {
   }
 
   const placed = new Map()
+  // Raycasting sees the entire packet rectangle. Match the material's alpha
+  // test so a transparent corner doesn't steal taps from groceries behind it.
+  const masks = new WeakMap()
+  function hit(raycaster) {
+    if (!placed.size) return null
+    for (const { object, uv, distance } of raycaster.intersectObject(contents)) {
+      const unit = object.parent.userData.unit
+      if (!unit) continue
+      const { map, alphaTest } = object.material
+      if (alphaTest > 0 && map) {
+        const image = map.image
+        const { width, height } = image
+        if (!masks.has(image)) masks.set(image, image.getContext('2d').getImageData(0, 0, width, height).data)
+        const x = Math.min(width - 1, Math.floor(uv.x * width))
+        const y = Math.min(height - 1, Math.floor((1 - uv.y) * height))
+        if (masks.get(image)[(y * width + x) * 4 + 3] < alphaTest * 255) continue
+      }
+      if (raycaster.intersectObjects(guards)[0]?.distance < distance ||
+          (tag.visible && raycaster.intersectObject(tag)[0]?.distance < distance)) return null
+      return unit
+    }
+    return null
+  }
+
   let overflow = 0
   let mostRecent = -1
   function setGoods(units, instant) {
@@ -204,15 +229,27 @@ export function makeTrolley(T, m) {
         placed.delete(key)
       }
     }
-    visible.forEach(({ key, id }, i) => {
+    // Leave neighbours where they are when a unit is lifted out. Only move
+    // a top-row item down when there's an opening in a full bottom row.
+    const occupied = new Set([...placed.values()].map(entry => entry.slot))
+    const free = slots.map((_, i) => i).filter(i => !occupied.has(i))
+    visible.forEach(unit => {
+      const { key, id } = unit
+      const previous = placed.get(key)
+      let i = previous?.slot
+      if (i === undefined) i = free.shift()
+      else if (i >= 7 && free[0] < 7) {
+        free.push(i)
+        i = free.shift()
+      }
       const [x, y, z, size, roll] = slots[i]
       const end = new T.Vector3(x, y, z)
-      const previous = placed.get(key)
       if (previous && previous.position.equals(end)) return
       const mesh = previous?.mesh ?? makeItem(id)
       const dropping = !previous && key > mostRecent && !instant
       const contact = previous?.contact ?? new T.Mesh(label, m.contact)
       if (!previous) {
+        mesh.userData.unit = unit
         contact.rotation.x = -Math.PI / 2
         contact.scale.set(.18, .116, 1)
         contents.add(mesh, contact)
@@ -222,7 +259,7 @@ export function makeTrolley(T, m) {
       const start = previous ? mesh.position.clone() : end.clone()
       if (dropping) start.add(new T.Vector3(i % 2 ? .24 : -.24, .49, -.32))
       placed.set(key, {
-        mesh, contact, position: end, start, roll, size: size / .176, dropping,
+        mesh, contact, slot: i, position: end, start, roll, size: size / .176, dropping,
         elapsed: instant || (!previous && !dropping) ? 1 : 0,
         initialSize: previous ? mesh.scale.x : size / .176,
         initialRoll: previous ? mesh.rotation.z : roll + (i % 2 ? -.6 : .6),
@@ -256,5 +293,5 @@ export function makeTrolley(T, m) {
     }
     return animating
   }
-  return { group, setGoods, tick, reusable }
+  return { group, setGoods, tick, hit, reusable }
 }

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
-import { billFor, changeQuantity, emptyCart } from '@/lib/cart'
+import { billFor, changeQuantity, emptyCart, removeUnit, type Cart, type Unit } from '@/lib/cart'
 import { DigitalReceipt } from '@/components/digital-receipt'
 import { PaymentCard } from '@/components/payment-card'
 import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Receipt } from '@/lib/receipt'
@@ -41,6 +41,9 @@ function ShopPage() {
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
   const [cart, setCart] = useState(emptyCart)
+  const [removal, setRemoval] = useState<{ unit: Unit, before: Cart, after: Cart } | null>(null)
+  const [showTapHint, setShowTapHint] = useState(false)
+  const hinted = useRef(false)
   const [stage, setStage] = useState<'shopping' | 'walking' | 'billing' | 'success'>('shopping')
   const [method, setMethod] = useState<PaymentMethod | null>(null)
   const [pending, setPending] = useState<Receipt | null>(null)
@@ -51,6 +54,35 @@ function ShopPage() {
   const product = products.find(item => item.id === selected)
   const neighbours = product ? products.filter(p => p.category === product.category) : []
   const quantity = product ? basket[product.id] || 0 : 0
+  const canUndo = removal && removal.after === cart && !panel && !pending && (stage === 'shopping' || stage === 'billing')
+
+  const removeFromTrolley = useEffectEvent((unit: Unit) => {
+    if (panel || pending || (stage !== 'shopping' && stage !== 'billing')) return
+    const after = removeUnit(cart, unit.key)
+    if (after === cart) return
+    setMethod(null)
+    setCart(after)
+    setRemoval({ unit, before: cart, after })
+    setShowTapHint(false)
+  })
+
+  useEffect(() => {
+    if (!removal) return
+    if (!canUndo) return setRemoval(null)
+    const timer = window.setTimeout(() => setRemoval(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [removal, canUndo])
+
+  useEffect(() => {
+    if (hinted.current || !count || panel || stage !== 'shopping' || status !== 'ready') return
+    hinted.current = true
+    if (window.matchMedia('(pointer: coarse)').matches) setShowTapHint(true)
+  }, [count, panel, stage, status])
+  useEffect(() => {
+    if (!showTapHint) return
+    const timer = window.setTimeout(() => setShowTapHint(false), 3500)
+    return () => window.clearTimeout(timer)
+  }, [showTapHint])
 
   useEffect(() => {
     setLastReceipt(readReceipt())
@@ -88,7 +120,7 @@ function ShopPage() {
     }, () => {
       setAtEntry(false)
       setSelected(null)
-    }, fail)).then(instance => {
+    }, fail, removeFromTrolley)).then(instance => {
       if (cancelled) return instance.dispose()
       view.current = instance
       setStatus('ready')
@@ -111,8 +143,8 @@ function ShopPage() {
       if (panel === 'search') element.querySelector('input')?.focus()
     }
     if (!panel && element.open) element.close()
-    view.current?.pause(Boolean(panel))
-  }, [panel, status])
+    view.current?.pause(Boolean(panel || pending))
+  }, [panel, status, pending])
 
   useEffect(() => {
     if (status === 'ready') view.current?.updateCart(cart.units, bill, paid)
@@ -194,8 +226,13 @@ function ShopPage() {
     </header>
 
     <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move.' : '3D express billing counter'} />
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap shelf products to select, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing counter'} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
+      {canUndo && <div className="trolley-message">
+        <span role="status">Removed 1 × {byId[removal.unit.id].name}</span>
+        <button onClick={() => { setMethod(null); setCart(removal.before); setRemoval(null) }}>Undo</button>
+      </div>}
+      {showTapHint && count > 0 && stage === 'shopping' && <div className="trolley-message hint" role="status">Tap a trolley item to remove it</div>}
       {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
       {status === 'fallback' && stage === 'shopping' && <div className="loading">
         <ShoppingBasket size={42} />
@@ -238,7 +275,7 @@ function ShopPage() {
           {!paid && <output className="sr-only" aria-live="polite">Express billing. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
           {paid || count ? <PaymentCard amount={total} method={method} processing={!!pending} paid={paid}
             onChoose={setMethod} onPay={pay} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
-            : <div className="walk-status" role="status">Your trolley is empty.</div>}
+            : !canUndo && <div className="walk-status" role="status">Your trolley is empty.</div>}
         </>}
       </>}
     </section>
@@ -259,7 +296,7 @@ function ShopPage() {
             )}
             <button onClick={() => visit('entrance')}><Navigation />Back to entrance<ChevronRight size={19} /></button>
           </div>
-          <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. You can also walk with the arrow keys or WASD.</p>
+          <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. Tap an item in your trolley to remove one. You can also walk with the arrow keys or WASD.</p>
         </>}
         {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
           bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}

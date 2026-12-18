@@ -1,8 +1,20 @@
 // Run with node --experimental-strip-types --test src/lib/cart.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { billFor, changeQuantity, emptyCart } from './cart.ts'
+import { billFor, changeQuantity, emptyCart, removeUnit } from './cart.ts'
 import { products } from './catalog.ts'
+
+test('tapping the first of two identical items removes that unit only, once', () => {
+  let cart = emptyCart
+  for (const id of ['apples', 'milk', 'apples']) cart = changeQuantity(cart, id)
+  const next = removeUnit(cart, 0)
+  assert.deepEqual(next.units, [{ id: 'milk', key: 1 }, { id: 'apples', key: 2 }])
+  assert.equal(removeUnit(next, 0), next)
+  assert.equal(changeQuantity(next, 'apples').units.at(-1).key, 3)
+  assert.deepEqual(billFor(next.units), { basket: { milk: 1, apples: 1 }, count: 2, total: 20500, savings: 4375 })
+  assert.equal(billFor(cart.units).total, 33000) // Undo keeps the original snapshot.
+  assert.equal(billFor(removeUnit(removeUnit(next, 2), 1).units).total, 0)
+})
 
 test('units keep stable keys across interleaved additions and removals', () => {
   let cart = changeQuantity(emptyCart, 'apples')

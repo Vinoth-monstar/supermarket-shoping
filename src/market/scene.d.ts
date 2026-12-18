@@ -17,4 +17,5 @@ export function startMarket(
   onSelect: (product: string | null) => void,
   onActivity: () => void,
   onFailure: () => void,
+  onRemove: (unit: Unit) => void,
 ): Promise<MarketView>

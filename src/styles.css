@@ -53,6 +53,14 @@ button, canvas { -webkit-tap-highlight-color: transparent; }
 .produce-photo { border-radius: 50%; }
 .offer { display: inline-block; background: #ffe3cb; color: #9a3515; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 800; white-space: nowrap; vertical-align: middle; }
 .shelf-hint { pointer-events: none; position: absolute; z-index: 2; color: var(--cream); background: #103e2bf5; font-size: 14px; padding: 9px 15px; font-weight: 700; border: 1px solid #ffffff40; border-radius: 22px; box-shadow: var(--shadow); }
+.trolley-message { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); padding: 3px 5px 3px 18px; background: #103e2b; color: var(--cream); font-size: 15px; font-weight: 600; border: 1px solid #ffffff40; border-radius: 28px; box-shadow: var(--shadow); }
+.trolley-message span { min-width: 0; line-height: 1.25; }
+.trolley-message button { color: #ffdc8a; min-height: 42px; padding: 0 13px; font-weight: 800; border-radius: 22px; }
+.trolley-message button:hover { background: #ffffff16; }
+.trolley-message.hint { padding: 11px 18px; pointer-events: none; }
+@container (max-width: 840px) and (min-height: 505px), (max-aspect-ratio: 1/1) {
+  .at-register .trolley-message { top: 62px; }
+}
 .shelf-nav { display: flex; align-items: center; gap: 7px; margin: -5px 18px 9px -4px; color: #31523d; font-size: 13px; font-weight: 700; }
 .shelf-nav button { width: 30px; height: 30px; border-radius: 50%; background: #ececde; }
 .catalogue-note { font-size: 13px; line-height: 1.5; color: #666654; }

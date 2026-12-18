@@ -4,6 +4,12 @@ export type Unit = { id: string, key: number }
 export type Cart = { units: Unit[], nextKey: number }
 export const emptyCart: Cart = { units: [], nextKey: 0 }
 
+// A tap identifies a physical unit, even when there are several of one SKU.
+export function removeUnit(cart: Cart, key: number): Cart {
+  const units = cart.units.filter(unit => unit.key !== key)
+  return units.length === cart.units.length ? cart : { ...cart, units }
+}
+
 // Keep each physical addition in order, even when it is another unit of an
 // earlier product. Decreasing a quantity takes the most recent one out first.
 export function changeQuantity(cart: Cart, id: string, quantity?: number): Cart {

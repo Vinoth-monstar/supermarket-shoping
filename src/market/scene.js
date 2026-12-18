@@ -8,7 +8,7 @@ import { makeTrolley } from './trolley.js'
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailure) {
+export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailure, onRemove) {
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
   const [T, images] = await Promise.all([import('./three-r180/three.module.min.js'), loadAtlases()])
@@ -255,32 +255,43 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   const raycaster = new T.Raycaster()
   const ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
   const point = new T.Vector3()
-  function pick(event) {
+  function aim(event, view) {
     const rect = canvas.getBoundingClientRect()
     raycaster.setFromCamera({
       x: (event.clientX - rect.left) / rect.width * 2 - 1,
       y: 1 - (event.clientY - rect.top) / rect.height * 2,
-    }, camera)
+    }, view)
+  }
+  function pickUnit(event) {
+    aim(event, cartCamera)
+    return trolley.hit(raycaster)
+  }
+  function pick(event) {
+    aim(event, camera)
     return targets.hit(raycaster.ray)
   }
 
   function down(event) {
-    if (event.button || !event.isPrimary || paused || previousAisle) return
+    if (event.button || !event.isPrimary || paused || walk) return
+    const unit = pickUnit(event)
+    if (previousAisle && !unit) return
     tooltip.hidden = true
     canvas.focus({ preventScroll: true })
     canvas.setPointerCapture(event.pointerId)
-    gesture = { x: event.clientX, y: event.clientY, yaw: pose.yaw, pitch: pose.pitch, moved: false }
-    destination = null
+    gesture = { x: event.clientX, y: event.clientY, yaw: pose.yaw, pitch: pose.pitch,
+      moved: false, unit, threshold: event.pointerType === 'touch' ? 10 : 5 }
+    if (!unit) destination = null
   }
   function drag(event) {
-    if (!event.isPrimary || paused || previousAisle) return
+    if (!event.isPrimary || paused || walk) return
     if (!gesture) {
-      const surface = pick(event)
-      canvas.style.cursor = surface ? 'pointer' : 'grab'
-      tooltip.hidden = !surface || !!destination || event.pointerType !== 'mouse'
+      const unit = pickUnit(event)
+      const surface = unit || previousAisle ? null : pick(event)
+      canvas.style.cursor = unit || surface ? 'pointer' : previousAisle ? 'default' : 'grab'
+      tooltip.hidden = !(unit || surface) || !!destination || event.pointerType !== 'mouse'
       if (!tooltip.hidden) {
-        const item = byId[surface.id]
-        tooltip.textContent = item.name + ' · ' + formatPrice(item.price)
+        const item = byId[(unit ?? surface).id]
+        tooltip.textContent = unit ? 'Remove 1 × ' + item.name : item.name + ' · ' + formatPrice(item.price)
         tooltip.style.left = clamp(event.offsetX + 16, 8, canvas.clientWidth - tooltip.offsetWidth - 10) + 'px'
         tooltip.style.top = Math.max(event.offsetY - tooltip.offsetHeight - 12, 7) + 'px'
       }
@@ -288,9 +299,13 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     }
     const dx = event.clientX - gesture.x
     const dy = event.clientY - gesture.y
-    if (!gesture.moved && Math.hypot(dx, dy) < 5) return
-    if (!gesture.moved) activity()
+    if (!gesture.moved && Math.hypot(dx, dy) < gesture.threshold) return
+    if (!gesture.moved && !previousAisle) {
+      destination = null
+      activity()
+    }
     gesture.moved = true
+    if (previousAisle) return
     canvas.style.cursor = 'grabbing'
     const yaw = gesture.yaw + dx * 2.25 / canvas.clientWidth
     if (!reducedMotion.matches) swing = clamp((yaw - pose.yaw) * .6, -.035, .035)
@@ -301,10 +316,17 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   }
   function up(event) {
     if (!gesture || !event.isPrimary) return
-    const click = !gesture.moved
+    const { unit, moved, x, y, threshold } = gesture
     gesture = null
-    canvas.style.cursor = 'grab'
-    if (!click || paused) return
+    canvas.style.cursor = previousAisle ? 'default' : 'grab'
+    if (moved || paused || walk || Math.hypot(event.clientX - x, event.clientY - y) >= threshold) return
+    // Match both ends of a tap. A drag or an item moving under the pointer
+    // must never remove a different unit or click through to the aisle.
+    const released = pickUnit(event)
+    if (unit || released || previousAisle) {
+      if (unit && unit.key === released?.key) onRemove(unit)
+      return
+    }
     const surface = pick(event)
     if (surface) {
       if (camera.position.distanceTo(surface.center) > 3.85) go(surface.id)
@@ -374,6 +396,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
       }
     },
     updateCart(units, bill, receipt) {
+      tooltip.hidden = true
       trolley.setGoods(units, reducedMotion.matches)
       register.update(bill, receipt)
       dirty = true
