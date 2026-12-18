@@ -1,3 +1,4 @@
+import { byId } from '../lib/catalog'
 import { parts } from './materials.js'
 
 export function makeTrolley(T, m) {
@@ -74,20 +75,22 @@ export function makeTrolley(T, m) {
   ]
   const label = new T.PlaneGeometry()
   const twig = new T.CylinderGeometry(.004, .003, .04, 8)
-  const carton = new T.BoxGeometry(.178, .037, .124)
   const stem = m.paint(0x512c11)
   const leaf = m.paint(0x3b801e)
-  const avocado = m.paint(0x2e4721, { roughness: .85 })
-  const egg = m.paint(0xdfab72)
-  const pulp = m.paint(0xb29875)
-  const reusable = [label, twig, carton, stem, leaf, avocado, egg, pulp]
+  const skins = Object.fromEntries(Object.entries({
+    guava: 0x9dba46, pomegranate: 0x9c2133, papaya: 0xffb13a, grapes: 0x523367, kiwi: 0x966336,
+    onion: 0xc67289, tomato: 0xe43c21, potato: 0xcc9b57, capsicum: 0x63972a, cucumber: 0x377838,
+    bhindi: 0x649029, carrot: 0xff731f, garlic: 0xeedac7, cauliflower: 0xfff5ca,
+  }).map(([id, color]) => [id, m.paint(color, { vertexColors: true, roughness: .52 })]))
+  const reusable = [label, twig, stem, leaf, ...Object.values(skins)]
   const shadow = new T.MeshBasicMaterial({ color: 0x28261c, transparent: true, opacity: .16, depthWrite: false })
   const base = new T.Mesh(new T.PlaneGeometry(.555, .41), shadow)
   base.rotation.x = -Math.PI / 2
   base.position.set(0, -.479, -.9)
   group.add(base)
 
-  function makeItem(index, size) {
+  function makeItem(id, size) {
+    const index = byId[id].tile
     const item = new T.Group()
     const { apple, round } = m.fruitShapes
     function piece(geometry, material, position, scale = [1, 1, 1]) {
@@ -97,40 +100,49 @@ export function makeTrolley(T, m) {
       item.add(mesh)
       return mesh
     }
-    if (index <= 2) {
+    if (index <= 3) {
       const radius = Math.min(.176, size) * .42
-      const material = [m.apple, m.mango, m.orange][index]
-      piece(index === 0 ? apple : round, material, [0, 0, 0], [radius, radius * (index === 1 ? 1.19 : 1), radius])
-      if (index === 0) {
+      const material = [m.apple, m.apple, m.mango, m.orange][index]
+      piece(index < 2 ? apple : round, material, [0, 0, 0], [radius, radius * (index === 2 ? 1.19 : 1), radius])
+      if (index < 2) {
         piece(twig, stem, [0, radius, 0]).rotation.z = -.23
         piece(round, leaf, [-.02, radius + .004, 0], [.028, .006, .014]).rotation.z = -.32
       }
-    } else if (index === 10) {
-      for (const side of [-1, 1]) {
-        piece(round, avocado, [.041 * side, 0, 0], [.047, .073, .049]).rotation.z = -.21 * side
-      }
-    } else if (index === 9 || index === 11) {
-      const berries = index === 9
-      piece(carton, pulp, [0, -.02, 0])
-      for (let i = 0; i < 6; i++) {
-        const x = (i % 3 - 1) * .057
-        const z = i < 3 ? -.027 : .027
-        piece(round, berries ? m.apple : egg, [x, .009, z], [.027, .038, .026])
-        if (berries) piece(round, leaf, [x, .045, z], [.018, .006, .018])
+    } else if (id === 'bananas' || id === 'palak') {
+      piece(label, m.icons[id === 'palak' ? 4 : 3], [0, 0, 0], [size, size, 1])
+    } else if (skins[id]) {
+      const skin = skins[id]
+      if (['cucumber', 'bhindi', 'carrot'].includes(id)) {
+        for (let i = -1; i <= 1; i++) {
+          piece(round, skin, [i * .046, 0, 0], [.025, .109, .023]).rotation.z = -.23 * i
+        }
+      } else if (id === 'grapes' || id === 'cauliflower') {
+        for (let i = 0; i < 17; i++) {
+          const angle = i * 2.4
+          const r = .052 * Math.sin(Math.PI * (i + 1) / 18)
+          piece(round, skin, [r * Math.cos(angle), (i - 8) * .008, r * Math.sin(angle)], [.028, .027, .028])
+        }
+      } else {
+        const height = id === 'papaya' ? .102 : id === 'tomato' ? .062 : .078
+        piece(round, skin, [0, 0, 0], [.07, height, .064]).rotation.z = .24
+        if (['guava', 'tomato', 'capsicum'].includes(id)) {
+          piece(round, leaf, [-.01, height, 0], [.03, .01, .015]).rotation.z = -.2
+        }
       }
     } else {
-      const height = index >= 5 ? Math.max(.245, size) : Math.min(.176, size)
-      piece(label, m.icons[index], [0, 0, 0], [height, height, 1])
+      const img = m.packs[index]
+      const scale = Math.min(Math.min(size, .205) / img.width, .248 / img.height)
+      piece(label, m.productMaterials[index], [0, 0, 0], [img.width * scale, img.height * scale, 1])
     }
     return item
   }
 
-  function setGoods(indices) {
+  function setGoods(ids) {
     contents.clear()
-    indices.slice(-slots.length).forEach((index, i) => {
+    ids.slice(-slots.length).forEach((id, i) => {
       const [x, y, z, size, roll] = slots[i]
-      const item = makeItem(index, size)
-      const tall = index >= 5 && index <= 7
+      const item = makeItem(id, size)
+      const tall = byId[id].tile >= 20
       item.position.set(x, y - (!tall && i < 2 ? .04 : 0), z)
       item.rotation.z = roll
       contents.add(item)

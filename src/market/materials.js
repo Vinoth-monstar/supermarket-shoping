@@ -1,10 +1,14 @@
 // Each atlas is a WebP data URL so the native MonstarX project can sync it as text.
+import groceries0 from './textures/groceries0.txt?raw'
+import groceries1 from './textures/groceries1.txt?raw'
+import { packTexture } from './shelves.js'
+import { products } from '../lib/catalog'
 import shelves from './textures/shelves.txt?raw'
 import finishes from './textures/finishes.txt?raw'
 import goods from './textures/goods.txt?raw'
 
 export async function loadAtlases() {
-  return Promise.all([shelves, finishes, goods].map(async source => {
+  return Promise.all([shelves, finishes, goods, groceries0, groceries1].map(async source => {
     const image = new Image()
     image.src = source
     await image.decode()
@@ -63,6 +67,10 @@ export function createMaterials(T, images, anisotropy) {
     const map = crop(goods, (index % 3) / 3 + .001, rows[row], 1/3 - .002, rows[row + 1] - rows[row])
     return new T.MeshBasicMaterial({ map, alphaTest: .55, side: T.DoubleSide })
   })
+  const packs = products.map(({ tile }) => packTexture(images[3 + Math.floor(tile / 40)], tile))
+  const productMaterials = packs.map(canvas => new T.MeshBasicMaterial({
+    map: texture(canvas), alphaTest: .49, side: T.DoubleSide,
+  }))
   const photo = (map, color = 0xffffff) => new T.MeshBasicMaterial({ map, color })
   const paint = (color, options) => new T.MeshStandardMaterial({ color, roughness: .7, ...options })
 
@@ -94,8 +102,8 @@ export function createMaterials(T, images, anisotropy) {
     oak: paint(0xffe9cb, { map: wood }),
     oakTrim: paint(0xd09962, { map: wood }),
     foliage: photo(tile(finishes, 1, 1), 0xfffffa),
-    milk: photo(tile(shelves, 0, 0)),
-    juice: photo(tile(shelves, 1, 0)),
+    packs, productMaterials,
+    display: canvas => photo(texture(canvas)),
     bakery: photo(tile(shelves, 0, 1)),
     vegetables: photo(tile(shelves, 1, 1)),
     loaves: photo(crop(shelves, .005, .644, .49, .29)),

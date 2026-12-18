@@ -38,7 +38,7 @@ export function BasketDrawer({ review, onClose, basket, onQuantity, total }: Bas
     <footer className="summary">
       {savings > 0 && <p>You save <strong>{formatPrice(savings)}</strong></p>}
       <p className="total">Total <strong>{formatPrice(total)}</strong></p>
-      {review && <small>This is a store preview with sample prices. Ordering and payment are coming later.</small>}
+      {review && <small>Preview only. Prices reflect BigBasket listings on 18 Dec 2026 and may vary locally. Ordering and payment are unavailable.</small>}
       <button className="primary" onClick={onClose}>Keep shopping <ArrowRight size={19} /></button>
     </footer>
   </>

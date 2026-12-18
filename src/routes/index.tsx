@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { Apple, ArrowRight, ChevronRight, Croissant, Map, Milk, Minus, Navigation, Plus, Search, ShoppingBasket, ShoppingCart, Tag, X } from 'lucide-react'
+import { Apple, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, Search, ShoppingBasket, ShoppingCart, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { BasketDrawer } from '@/components/basket-drawer'
-import { categories, formatPrice, products, type Product } from '@/lib/catalog'
-import type { MarketView, Department } from '@/market/scene'
+import { byId, categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
+import atlas0 from '@/market/textures/groceries0.txt?raw'
+import atlas1 from '@/market/textures/groceries1.txt?raw'
+import type { MarketView } from '@/market/scene'
 
 const defaults = { q: '', category: 'All products' }
 export const Route = createFileRoute('/')({
@@ -16,17 +18,16 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
-const titles = { search: 'Find groceries', deals: 'Today’s deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Review your trolley' }
+const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Review your trolley' }
 const departments = [
-  { id: 'produce', label: 'Fresh produce', icon: Apple, product: 'apples' },
-  { id: 'dairy', label: 'Dairy & drinks', icon: Milk, product: 'milk' },
-  { id: 'bakery', label: 'Bakery', icon: Croissant, product: 'sourdough' },
-  { id: 'entrance', label: 'Back to entrance', icon: Navigation, product: 'apples' },
+  ['apples', Apple], ['tomato', Carrot], ['milk', Milk], ['maaza', CupSoda], ['tata-tea', Coffee],
+  ['atta', Wheat], ['haldi', Soup], ['lays', Cookie], ['maggi', CookingPot], ['wheat-bread', Croissant],
 ] as const
 
 function ShopPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const tooltip = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const view = useRef<MarketView | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -35,8 +36,9 @@ function ShopPage() {
   const [panel, setPanel] = useState<keyof typeof titles | null>(search.q || search.category !== defaults.category ? 'search' : null)
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
-  const [basket, setBasket] = useState<Record<string, number>>({ sourdough: 1, milk: 1 })
+  const [basket, setBasket] = useState<Record<string, number>>({ 'wheat-bread': 1, milk: 1 })
   const product = products.find(item => item.id === selected)
+  const neighbours = product ? products.filter(p => p.category === product.category) : []
   const count = Object.values(basket).reduce((sum, n) => sum + n, 0)
   const total = products.reduce((sum, item) => sum + (basket[item.id] || 0) * item.price, 0)
   const quantity = product ? basket[product.id] || 0 : 0
@@ -44,10 +46,13 @@ function ShopPage() {
   useEffect(() => {
     let cancelled = false
     const el = canvas.current!
+    const store = el.closest('main')!
+    store.style.setProperty('--packs0', 'url(' + atlas0 + ')')
+    store.style.setProperty('--packs1', 'url(' + atlas1 + ')')
     function fail() {
       if (!cancelled) setStatus('fallback')
     }
-    import('@/market/scene').then(({ startMarket }) => startMarket(el, id => {
+    import('@/market/scene').then(({ startMarket }) => startMarket(el, tooltip.current!, id => {
       setAtEntry(false)
       setSelected(id)
     }, () => {
@@ -71,6 +76,7 @@ function ShopPage() {
   useEffect(() => {
     const element = dialog.current!
     if (panel && !element.open) {
+      element.scrollTop = 0
       element.showModal()
       if (panel === 'search') element.querySelector('input')?.focus()
     }
@@ -80,8 +86,7 @@ function ShopPage() {
 
   useEffect(() => {
     const goods = Object.keys(basket).flatMap(id => {
-      const item = products.find(p => p.id === id)
-      return item ? Array(Math.min(basket[id], 8)).fill(item.icon) : []
+      return Array(Math.min(basket[id], 8)).fill(id)
     })
     view.current?.updateCart(goods)
   }, [basket, status])
@@ -98,22 +103,27 @@ function ShopPage() {
     setBasket(previous => ({ ...previous, [id]: Math.min(99, (previous[id] || 0) + 1) }))
   }
   function closePanel() {
-    if (panel === 'search') void navigate({ search: defaults, replace: true })
+    if (panel === 'search' || panel === 'deals') void navigate({ search: defaults, replace: true })
     setPanel(null)
   }
-  function visit(department: Department, id: string) {
+  function visit(id: string) {
     closePanel()
-    setAtEntry(department === 'entrance')
-    setSelected(id)
-    view.current?.go(department, id)
+    setAtEntry(id === 'entrance')
+    setSelected(id === 'entrance' ? 'apples' : id)
+    view.current?.go(id)
   }
   function choose(item: Product) {
-    visit(item.department, item.id)
+    visit(item.id)
+  }
+  function adjacent(offset: number) {
+    if (!product) return
+    const index = neighbours.indexOf(product)
+    choose(neighbours[(index + offset + neighbours.length) % neighbours.length])
   }
 
   return <main className="store">
     <header className="topbar">
-      <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance', 'apples')}>
+      <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance')}>
         <ShoppingBasket strokeWidth={2.4} /><span>SuperMarket</span>
       </button>
       <button className="search-trigger" aria-label="Search groceries" onClick={() => setPanel('search')}>
@@ -127,6 +137,7 @@ function ShopPage() {
 
     <section className="viewport" aria-label="Interactive supermarket">
       <canvas ref={canvas} key={retry} tabIndex={0} aria-label="3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move." />
+      <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
       {status === 'fallback' && <div className="loading">
         <ShoppingBasket size={42} />
@@ -136,12 +147,17 @@ function ShopPage() {
       </div>}
 
       {product && status !== 'loading' && <article className={'product-card' + (atEntry && status === 'ready' ? ' initial' : '')}>
-        <button className="dismiss" aria-label="Close product" onClick={() => setSelected(null)}><X size={16} /></button>
+        <button className="dismiss" aria-label="Close product" onClick={() => { setSelected(null); view.current?.clearSelection() }}><X size={16} /></button>
+        {!atEntry && <div className="shelf-nav">
+          <button aria-label="Previous product" onClick={() => adjacent(-1)}><ChevronLeft size={17} /></button>
+          <span>{product.category} · {neighbours.indexOf(product) + 1}/{neighbours.length}</span>
+          <button aria-label="Next product" onClick={() => adjacent(1)}><ChevronRight size={17} /></button>
+        </div>}
         <div className="product-info">
           <ProductImage product={product} />
           <div className="details">
             <h1>{product.name}</h1>
-            <small>{product.unit}</small>
+            <small>{product.unit} {product.original && <b className="offer">{offer(product)}</b>}</small>
             <Price product={product} />
           </div>
         </div>
@@ -161,9 +177,10 @@ function ShopPage() {
         <header><h2 id="panel-title">{titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
         {panel === 'aisles' && <>
           <div className="destinations">
-            {departments.map(({ id, label, icon: Icon, product }) =>
-              <button key={id} onClick={() => visit(id, product)}><Icon />{label}<ChevronRight size={19} /></button>
+            {departments.map(([id, Icon]) =>
+              <button key={id} onClick={() => visit(id)}><Icon />{byId[id].category}<ChevronRight size={19} /></button>
             )}
+            <button onClick={() => visit('entrance')}><Navigation />Back to entrance<ChevronRight size={19} /></button>
           </div>
           <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. You can also walk with the arrow keys or WASD.</p>
         </>}

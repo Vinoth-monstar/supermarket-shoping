@@ -1,18 +1,13 @@
 import { createMaterials, loadAtlases } from './materials.js'
 import { buildStore, createFloor } from './architecture.js'
+import { byId, formatPrice } from '../lib/catalog'
+import { createTargets, viewpoint } from './targets.js'
 import { makeTrolley } from './trolley.js'
 
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
-const destinations = {
-  entrance,
-  produce: { x: .14, z: 3.78, yaw: .91, pitch: -.16 },
-  dairy: { x: -.43, z: 2.48, yaw: -1.15, pitch: -.053 },
-  bakery: { x: 0, z: -5.05, yaw: 0, pitch: -.015 },
-}
-const bins = ['apples', 'apples', 'mango', 'oranges', 'bananas', 'lettuce', 'oranges', 'mango', 'apples', 'lettuce']
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, onSelect, onActivity, onFailure) {
+export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailure) {
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
   const [T, images] = await Promise.all([import('./three-r180/three.module.min.js'), loadAtlases()])
@@ -36,7 +31,29 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   const ambient = new T.HemisphereLight(0xfff9ef, 0xffd9af, 1.22)
   scene.add(light, fill, ambient)
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
-  buildStore(T, world, m)
+  const targets = createTargets(T)
+  buildStore(T, world, m, targets.register)
+  const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
+    color: 0xfff9eb, depthTest: false, transparent: true,
+  }))
+  pointer.renderOrder = 10
+  pointer.visible = false
+  scene.add(pointer)
+  function highlight(surface) {
+    pointer.visible = !!surface
+    tooltip.hidden = true
+    if (surface) {
+      pointer.position.copy(surface.center)
+      if (surface.center.x < -3.9) pointer.position.y = 1.82
+      if (surface.center.z === -8.36) pointer.position.y = 1.27
+      pointer.position.addScaledVector(surface.u, -.32 * surface.width)
+    }
+    invalidate()
+  }
+  function activity() {
+    highlight(null)
+    onActivity()
+  }
   const reflection = new T.WebGLRenderTarget(480, 270, {
     generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
   })
@@ -125,6 +142,8 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
     trolley.group.rotation.y = swing
     trolley.group.rotation.z = bob
     if (dirty) {
+      const showing = pointer.visible
+      pointer.visible = false
       floor.visible = false
       world.scale.y = -1
       renderer.setRenderTarget(reflection)
@@ -133,8 +152,10 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
       renderer.setRenderTarget(null)
       world.scale.y = 1
       floor.visible = true
+      pointer.visible = showing
       dirty = false
     }
+    pointer.quaternion.copy(camera.quaternion)
     renderer.clear()
     renderer.render(scene, camera)
     renderer.clearDepth()
@@ -142,14 +163,10 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
     if (!paused && (destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003)) invalidate()
   }
 
-  function go(department, product) {
-    const next = { ...destinations[department] }
-    if (department === 'produce' && product) {
-      const bin = bins.indexOf(product)
-      if (bin > 0) next.z = 5.12 - 1.3 * bin + 1.05
-      if (product === 'apples') next.z = 4.67
-    }
-    if (product === 'juice') next.z = -.88
+  function go(id) {
+    const surface = targets.find(id)
+    const next = surface ? viewpoint(surface) : { ...entrance }
+    highlight(surface)
     next.yaw += Math.round((pose.yaw - next.yaw) / (2 * Math.PI)) * 2 * Math.PI
     destination = next
     dirty = true
@@ -157,11 +174,6 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   }
 
   const raycaster = new T.Raycaster()
-  const zones = [
-    { bounds: new T.Box3(new T.Vector3(-3.1, 0, -7.23), new T.Vector3(-1.2, 1.43, 5.78)), kind: 'produce' },
-    { bounds: new T.Box3(new T.Vector3(2.04, 0, -7.3), new T.Vector3(3.1, 2.65, 6.8)), kind: 'dairy' },
-    { bounds: new T.Box3(new T.Vector3(-3.99, 0, -9.8), new T.Vector3(4, 3.62, -8.31)), kind: 'bakery' },
-  ]
   const ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
   const point = new T.Vector3()
   function pick(event) {
@@ -170,17 +182,12 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
       x: (event.clientX - rect.left) / rect.width * 2 - 1,
       y: 1 - (event.clientY - rect.top) / rect.height * 2,
     }, camera)
-    for (const zone of zones) {
-      if (!raycaster.ray.intersectBox(zone.bounds, point)) continue
-      if (zone.kind === 'produce') return bins[clamp(Math.floor((5.77 - point.z) / 1.3), 0, bins.length - 1)]
-      if (zone.kind === 'dairy') return point.z > -.245 ? 'milk' : 'juice'
-      return 'sourdough'
-    }
-    return null
+    return targets.hit(raycaster.ray)
   }
 
   function down(event) {
     if (event.button || !event.isPrimary || paused) return
+    tooltip.hidden = true
     canvas.focus({ preventScroll: true })
     canvas.setPointerCapture(event.pointerId)
     gesture = { x: event.clientX, y: event.clientY, yaw: pose.yaw, pitch: pose.pitch, moved: false }
@@ -189,13 +196,21 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   function drag(event) {
     if (!event.isPrimary || paused) return
     if (!gesture) {
-      canvas.style.cursor = pick(event) ? 'pointer' : 'grab'
+      const surface = pick(event)
+      canvas.style.cursor = surface ? 'pointer' : 'grab'
+      tooltip.hidden = !surface || !!destination || event.pointerType !== 'mouse'
+      if (!tooltip.hidden) {
+        const item = byId[surface.id]
+        tooltip.textContent = item.name + ' · ' + formatPrice(item.price)
+        tooltip.style.left = clamp(event.offsetX + 16, 8, canvas.clientWidth - tooltip.offsetWidth - 10) + 'px'
+        tooltip.style.top = Math.max(event.offsetY - tooltip.offsetHeight - 12, 7) + 'px'
+      }
       return
     }
     const dx = event.clientX - gesture.x
     const dy = event.clientY - gesture.y
     if (!gesture.moved && Math.hypot(dx, dy) < 5) return
-    if (!gesture.moved) onActivity()
+    if (!gesture.moved) activity()
     gesture.moved = true
     canvas.style.cursor = 'grabbing'
     const yaw = gesture.yaw + dx * 2.25 / canvas.clientWidth
@@ -211,12 +226,14 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
     gesture = null
     canvas.style.cursor = 'grab'
     if (!click || paused) return
-    const id = pick(event)
-    if (id) {
-      onSelect(id)
+    const surface = pick(event)
+    if (surface) {
+      if (camera.position.distanceTo(surface.center) > 3.85) go(surface.id)
+      else highlight(surface)
+      onSelect(surface.id)
       return
     }
-    onActivity()
+    activity()
     if (raycaster.ray.intersectPlane(ground, point)) {
       destination = { ...pose, x: clamp(point.x, -.71, 1.48), z: clamp(point.z, -6.79, 5.78) }
       invalidate()
@@ -225,7 +242,7 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   function scroll(event) {
     if (paused || event.ctrlKey) return
     event.preventDefault()
-    onActivity()
+    activity()
     const step = clamp(event.deltaY * .006, -1, 1)
     const base = destination || pose
     destination = {
@@ -240,12 +257,13 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
     if (!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) return
     event.preventDefault()
     if (keys.has(event.code)) return
-    onActivity()
+    activity()
     destination = null
     keys.add(event.code)
     invalidate()
   }
   function stop() {
+    tooltip.hidden = true
     gesture = null
     keys.clear()
   }
@@ -255,6 +273,7 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   canvas.addEventListener('pointerdown', down, options)
   canvas.addEventListener('pointermove', drag, options)
   canvas.addEventListener('pointerup', up, options)
+  canvas.addEventListener('pointerleave', () => { tooltip.hidden = true }, options)
   canvas.addEventListener('pointercancel', stop, options)
   canvas.addEventListener('wheel', scroll, { ...options, passive: false })
   canvas.addEventListener('webglcontextlost', onFailure, options)
@@ -266,6 +285,7 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
   resize()
   return {
     go,
+    clearSelection: () => highlight(null),
     updateCart(indices) {
       trolley.setGoods(indices)
       invalidate()
@@ -286,7 +306,7 @@ export async function startMarket(canvas, onSelect, onActivity, onFailure) {
         if (node.geometry) resources.add(node.geometry)
         if (node.material) resources.add(node.material)
       })
-      for (const mat of m.icons) resources.add(mat)
+      for (const mat of [...m.icons, ...m.productMaterials]) resources.add(mat)
       resources.add(m.stone)
       for (const resource of resources) {
         resource.map?.dispose()

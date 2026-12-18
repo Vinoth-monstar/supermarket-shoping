@@ -1,12 +1,13 @@
-export type Department = 'produce' | 'dairy' | 'bakery' | 'entrance'
 export interface MarketView {
-  go: (department: Department, product?: string) => void
-  updateCart: (icons: number[]) => void
+  go: (id: string) => void
+  clearSelection: () => void
+  updateCart: (ids: string[]) => void
   pause: (value: boolean) => void
   dispose: () => void
 }
 export function startMarket(
   canvas: HTMLCanvasElement,
+  tooltip: HTMLDivElement,
   onSelect: (product: string | null) => void,
   onActivity: () => void,
   onFailure: () => void,
