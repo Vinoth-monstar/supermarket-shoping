@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { ArrowDown, ArrowRight, Check, ChevronRight, Heart, Leaf, Menu, ShieldCheck, ShoppingBasket, Sparkles, Sprout, X } from 'lucide-react'
-import { ProductBrowser } from '@/components/product-browser'
+import { Apple, ArrowRight, ChevronRight, Croissant, Map, Milk, Minus, Navigation, Plus, Search, ShoppingBasket, ShoppingCart, Tag, X } from 'lucide-react'
+import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { BasketDrawer } from '@/components/basket-drawer'
-import { categories } from '@/lib/catalog'
+import { categories, formatPrice, products, type Product } from '@/lib/catalog'
+import type { MarketView, Department } from '@/market/scene'
 
 const defaults = { q: '', category: 'All products' }
-
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === 'string' ? search.q.slice(0, 100) : '',
@@ -16,95 +16,162 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
+const titles = { search: 'Find groceries', deals: 'Today’s deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Review your trolley' }
+const departments = [
+  { id: 'produce', label: 'Fresh produce', icon: Apple, product: 'apples' },
+  { id: 'dairy', label: 'Dairy & drinks', icon: Milk, product: 'milk' },
+  { id: 'bakery', label: 'Bakery', icon: Croissant, product: 'sourdough' },
+  { id: 'entrance', label: 'Back to entrance', icon: Navigation, product: 'apples' },
+] as const
+
 function ShopPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const [basket, setBasket] = useState<Record<string, number>>({})
-  const [basketOpen, setBasketOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [ready, setReady] = useState(false)
-  useEffect(() => setReady(true), [])
-  const basketCount = Object.values(basket).reduce((sum, quantity) => sum + quantity, 0)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const view = useRef<MarketView | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'fallback'>('loading')
+  const [retry, setRetry] = useState(0)
+  const [panel, setPanel] = useState<keyof typeof titles | null>(search.q || search.category !== defaults.category ? 'search' : null)
+  const [selected, setSelected] = useState<string | null>('apples')
+  const [atEntry, setAtEntry] = useState(true)
+  const [basket, setBasket] = useState<Record<string, number>>({ sourdough: 1, milk: 1 })
+  const product = products.find(item => item.id === selected)
+  const count = Object.values(basket).reduce((sum, n) => sum + n, 0)
+  const total = products.reduce((sum, item) => sum + (basket[item.id] || 0) * item.price, 0)
+  const quantity = product ? basket[product.id] || 0 : 0
 
-  function updateQuantity(id: string, quantity: number) {
+  useEffect(() => {
+    let cancelled = false
+    const el = canvas.current!
+    function fail() {
+      if (!cancelled) setStatus('fallback')
+    }
+    import('@/market/scene').then(({ startMarket }) => startMarket(el, id => {
+      setAtEntry(false)
+      setSelected(id)
+    }, () => {
+      setAtEntry(false)
+      setSelected(null)
+    }, fail)).then(instance => {
+      if (cancelled) return instance.dispose()
+      view.current = instance
+      setStatus('ready')
+    }).catch(error => {
+      console.error('3D store could not start', error)
+      fail()
+    })
+    return () => {
+      cancelled = true
+      view.current?.dispose()
+      view.current = null
+    }
+  }, [retry])
+
+  useEffect(() => {
+    const element = dialog.current!
+    if (panel && !element.open) {
+      element.showModal()
+      if (panel === 'search') element.querySelector('input')?.focus()
+    }
+    if (!panel && element.open) element.close()
+    view.current?.pause(Boolean(panel))
+  }, [panel, status])
+
+  useEffect(() => {
+    const goods = Object.keys(basket).flatMap(id => {
+      const item = products.find(p => p.id === id)
+      return item ? Array(Math.min(basket[id], 8)).fill(item.icon) : []
+    })
+    view.current?.updateCart(goods)
+  }, [basket, status])
+
+  function updateQuantity(id: string, value: number) {
     setBasket(previous => {
       const next = { ...previous }
-      if (quantity <= 0) delete next[id]
-      else next[id] = Math.min(99, quantity)
+      if (value <= 0) delete next[id]
+      else next[id] = Math.min(value, 99)
       return next
     })
   }
-
-  function addProduct(id: string) {
+  function add(id: string) {
     setBasket(previous => ({ ...previous, [id]: Math.min(99, (previous[id] || 0) + 1) }))
   }
+  function closePanel() {
+    if (panel === 'search') void navigate({ search: defaults, replace: true })
+    setPanel(null)
+  }
+  function visit(department: Department, id: string) {
+    closePanel()
+    setAtEntry(department === 'entrance')
+    setSelected(id)
+    view.current?.go(department, id)
+  }
+  function choose(item: Product) {
+    visit(item.department, item.id)
+  }
 
-  return (
-    <div className="min-h-screen bg-cream text-ink">
-      <div className="bg-forest px-5 py-2.5 text-center text-[11px] font-medium tracking-wide text-white sm:text-xs">
-        <span className="inline-flex items-center gap-2"><Leaf size={13} aria-hidden="true" /> A little fresher. A little better. Every day.</span>
-      </div>
+  return <main className="store">
+    <header className="topbar">
+      <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance', 'apples')}>
+        <ShoppingBasket strokeWidth={2.4} /><span>SuperMarket</span>
+      </button>
+      <button className="search-trigger" aria-label="Search groceries" onClick={() => setPanel('search')}>
+        <Search /><span>Search groceries</span>
+      </button>
+      <button className="deals" aria-label="Deals" onClick={() => setPanel('deals')}><Tag /><span>Deals</span></button>
+      <button className="cart" aria-label={'Open trolley, ' + count + ' items, ' + formatPrice(total)} onClick={() => setPanel('cart')}>
+        <ShoppingCart /><span aria-live="polite">{count}<span className="items"> {count === 1 ? 'item' : 'items'}</span> · {formatPrice(total)}</span>
+      </button>
+    </header>
 
-      <header className="container-shop relative flex h-[94px] items-center justify-between gap-3 border-b border-forest/10">
-        <a href="#" aria-label="SuperMarket Shoping home" className="flex min-w-0 items-center gap-2.5 text-forest">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-forest text-white"><ShoppingBasket size={25} strokeWidth={1.7} /></span>
-          <span className="font-display text-[17px] leading-[1.25] font-extrabold tracking-[-.6px] sm:text-xl">SuperMarket<span className="block text-[12px] font-semibold tracking-[2.3px] sm:text-[13px]">Shoping<span className="text-[#90a875]">.</span></span></span>
-        </a>
-        <nav aria-label="Main navigation" className="hidden items-center gap-9 text-sm font-medium md:flex">
-          <a href="#shop" className="text-forest transition-colors hover:text-forest-dark">Shop fresh</a>
-          <a href="#why-us" className="text-ink/75 transition-colors hover:text-forest">Why choose us</a>
-          <a href="#about" className="text-ink/75 transition-colors hover:text-forest">Our story</a>
-        </nav>
-        <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={() => setBasketOpen(true)} disabled={!ready} className="flex items-center gap-2 rounded-full border border-forest/20 bg-transparent px-3 py-2.5 text-sm font-semibold text-forest transition-colors hover:bg-sage disabled:opacity-60 sm:gap-3 sm:px-5" aria-label={`Open basket, ${basketCount} items`}>
-            <ShoppingBasket size={19} strokeWidth={1.7} /><span className="hidden sm:inline">My basket</span><span className="flex size-5 items-center justify-center rounded-full bg-forest text-[10px] text-white" aria-live="polite">{basketCount}</span>
-          </button>
-          <button type="button" disabled={!ready} onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-controls="mobile-menu" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} className="rounded-full p-2 text-forest hover:bg-sage md:hidden">{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>
+    <section className="viewport" aria-label="Interactive supermarket">
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label="3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move." />
+      {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
+      {status === 'fallback' && <div className="loading">
+        <ShoppingBasket size={42} />
+        <h2>3D view unavailable</h2>
+        <button className="primary" onClick={() => setPanel('search')}>Browse groceries</button>
+        <button onClick={() => { setStatus('loading'); setRetry(n => n + 1) }}>Try 3D again</button>
+      </div>}
+
+      {product && status !== 'loading' && <article className={'product-card' + (atEntry && status === 'ready' ? ' initial' : '')}>
+        <button className="dismiss" aria-label="Close product" onClick={() => setSelected(null)}><X size={16} /></button>
+        <div className="product-info">
+          <ProductImage product={product} />
+          <div className="details">
+            <h1>{product.name}</h1>
+            <small>{product.unit}</small>
+            <Price product={product} />
+          </div>
         </div>
-        {menuOpen && <nav id="mobile-menu" aria-label="Mobile navigation" className="absolute top-[84px] right-0 left-0 z-20 grid gap-1 rounded-2xl border border-forest/10 bg-cream p-3 shadow-lg md:hidden">{[['Shop fresh', '#shop'], ['Why choose us', '#why-us'], ['Our story', '#about']].map(([label, href]) => <a key={href} href={href} onClick={() => setMenuOpen(false)} className="rounded-xl p-3 text-sm font-medium text-forest hover:bg-sage">{label}</a>)}</nav>}
-      </header>
+        {quantity ? <div className="stepper">
+          <button aria-label={'Decrease ' + product.name} onClick={() => updateQuantity(product.id, quantity - 1)}><Minus size={20} /></button>
+          <span aria-live="polite">{quantity} in trolley</span>
+          <button aria-label={'Increase ' + product.name} disabled={quantity >= 99} onClick={() => add(product.id)}><Plus size={20} /></button>
+        </div> : <button className="primary" onClick={() => add(product.id)}>Add to trolley <Plus size={21} /></button>}
+      </article>}
+      <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
+      <button className="checkout floating" onClick={() => setPanel('checkout')}>Checkout <ArrowRight strokeWidth={2.5} /></button>
+    </section>
 
-      <main>
-        <section className="container-shop py-6 sm:py-8" aria-labelledby="hero-title">
-          <div className="relative grid items-center overflow-hidden rounded-[22px] bg-[#edf1e5] md:min-h-[492px] md:grid-cols-[1.04fr_1fr]">
-            <div className="relative z-10 px-6 pt-10 pb-2 sm:px-11 sm:pt-12 md:py-14 lg:pl-14">
-              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-forest/15 bg-white/45 px-3 py-1.5 text-[10px] font-semibold tracking-[1.1px] text-forest"><Sprout size={13} /> FRESH FINDS, EVERY DAY</div>
-              <h1 id="hero-title" className="font-display text-[46px] leading-[1.12] font-extrabold tracking-[-2.2px] text-ink sm:text-[60px] lg:text-[68px]">Good food.<br />Better <span className="font-editorial font-medium italic text-forest">everyday.</span></h1>
-              <p className="mt-5 max-w-[330px] text-[14px] leading-7 text-[#637160] sm:text-[15px]">Farm-fresh favorites and everyday essentials.<br className="hidden sm:block" /> A little goodness for every basket.</p>
-              <a href="#shop" className="mt-7 inline-flex items-center gap-7 rounded-full bg-forest px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-forest-dark">Explore the shop <ArrowRight size={17} /></a>
-              <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[11px] font-medium text-[#506049]"><span className="flex items-center gap-1.5"><Check size={14} className="text-forest" /> Thoughtfully selected</span><span className="flex items-center gap-1.5"><Check size={14} className="text-forest" /> Everyday goodness</span></div>
-            </div>
-            <div className="relative flex min-w-0 items-center justify-center p-3 pt-0 sm:p-4 md:h-full md:p-0">
-              <img src="https://files.monstarx.app/yysg4e2bv9/public/images/fresh-grocery-tote.webp" alt="A canvas grocery tote filled with fresh vegetables, fruit and a baguette" width="700" height="700" fetchPriority="high" className="hero-image aspect-square w-full max-w-[490px] object-cover md:scale-[1.09]" />
-              <div className="absolute right-6 bottom-9 flex size-[88px] -rotate-12 flex-col items-center justify-center rounded-full border-[5px] border-[#edf1e5] bg-forest text-center text-white shadow-sm sm:right-7 sm:bottom-12 sm:size-[100px]"><Leaf size={19} strokeWidth={1.5} /><span className="mt-1 text-[9px] leading-3.5 font-semibold tracking-[1.6px]">A FRESH<br />PERSPECTIVE</span></div>
-            </div>
+    <dialog ref={dialog} aria-labelledby="panel-title" onCancel={event => { event.preventDefault(); closePanel() }}
+      onClick={e => { if (e.target === e.currentTarget) closePanel() }}>
+      {panel && <div className="drawer">
+        <header><h2 id="panel-title">{titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
+        {panel === 'aisles' && <>
+          <div className="destinations">
+            {departments.map(({ id, label, icon: Icon, product }) =>
+              <button key={id} onClick={() => visit(id, product)}><Icon />{label}<ChevronRight size={19} /></button>
+            )}
           </div>
-        </section>
-
-        <section id="why-us" aria-label="Our fresh approach" className="container-shop grid grid-cols-2 gap-x-5 gap-y-6 border-b border-forest/10 pt-2 pb-9 md:grid-cols-4 md:gap-8 md:pt-3 md:pb-10">
-          {[
-            { icon: Sprout, title: 'Freshness first', text: 'The good stuff, thoughtfully picked.' },
-            { icon: Heart, title: 'Everyday value', text: 'Little joys for your daily table.' },
-            { icon: ShieldCheck, title: 'Quality at heart', text: 'Food you can feel good about.' },
-            { icon: ShoppingBasket, title: 'Keep it simple', text: 'Your favorites, all in one place.' },
-          ].map(({ icon: Icon, title, text }) => <div key={title} className="flex min-w-0 items-start gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eef1e7] text-forest"><Icon size={21} strokeWidth={1.5} /></span><div className="min-w-0"><h2 className="text-[12px] font-semibold sm:text-[13px]">{title}</h2><p className="mt-1 text-[10px] leading-4 text-[#747c70] sm:text-[11px]">{text}</p></div></div>)}
-        </section>
-
-        <ProductBrowser search={search} basket={basket} ready={ready} onAdd={addProduct} onSearch={next => { void navigate({ search: previous => ({ ...previous, ...next }), resetScroll: false }) }} />
-
-        <section id="about" className="container-shop pb-14">
-          <div className="flex flex-col items-start justify-between gap-6 rounded-[20px] bg-[#f0eee3] px-7 py-8 sm:flex-row sm:items-center sm:px-10 sm:py-9">
-            <div className="flex min-w-0 items-start gap-5"><span className="hidden size-14 shrink-0 items-center justify-center rounded-full border border-forest/20 text-forest sm:flex"><Leaf size={28} strokeWidth={1.2} /></span><div><p className="mb-2 text-[10px] font-semibold tracking-[1.8px] text-forest">A LITTLE ABOUT US</p><h2 className="font-display text-2xl font-bold tracking-[-.8px] sm:text-[28px]">Good food brings us together.</h2><p className="mt-2 max-w-[570px] text-sm leading-6 text-[#6a7364]">We believe the best moments start with simple ingredients. Discover a thoughtful little collection of fresh favorites for your everyday table.</p></div></div>
-            <a href="#shop" className="inline-flex shrink-0 items-center gap-3 text-sm font-semibold text-forest underline decoration-forest/30 underline-offset-8 hover:decoration-forest">Find your favorites <ArrowRight size={17} /></a>
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-forest/10 bg-white/40 py-7">
-        <div className="container-shop flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"><div><p className="flex items-center gap-2 text-sm font-bold text-forest"><ShoppingBasket size={18} /> SuperMarket Shoping<span className="text-[#8ba173]">.</span></p><p className="mt-2 text-[11px] text-[#767d72]">A little fresher. A little better.</p></div><p className="max-w-[370px] text-[10px] leading-5 text-[#767d72] sm:text-right">A concept grocery shop. Prices are illustrative.<br />Your basket is a temporary shopping list, not an order.</p><a href="#" className="flex items-center gap-2 text-xs font-medium text-forest">Back to top <ArrowDown size={14} className="rotate-180" /></a></div>
-      </footer>
-      <BasketDrawer open={basketOpen} onClose={() => setBasketOpen(false)} basket={basket} onQuantity={updateQuantity} />
-      <span className="sr-only"><Sparkles /><ChevronRight /></span>
-    </div>
-  )
+          <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. You can also walk with the arrow keys or WASD.</p>
+        </>}
+        {(panel === 'cart' || panel === 'checkout') && <BasketDrawer basket={basket} review={panel === 'checkout'} total={total} onClose={closePanel} onQuantity={updateQuantity} />}
+        {(panel === 'search' || panel === 'deals') && <ProductBrowser query={search.q} category={search.category} deals={panel === 'deals'} basket={basket}
+          onSearch={(q, category) => void navigate({ search: { q, category }, replace: true })}
+          onSelect={choose} onAdd={add} />}
+      </div>}
+    </dialog>
+  </main>
 }

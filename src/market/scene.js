@@ -1,0 +1,300 @@
+import { createMaterials, loadAtlases } from './materials.js'
+import { buildStore, createFloor } from './architecture.js'
+import { makeTrolley } from './trolley.js'
+
+const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
+const destinations = {
+  entrance,
+  produce: { x: .14, z: 3.78, yaw: .91, pitch: -.16 },
+  dairy: { x: -.43, z: 2.48, yaw: -1.15, pitch: -.053 },
+  bakery: { x: 0, z: -5.05, yaw: 0, pitch: -.015 },
+}
+const bins = ['apples', 'apples', 'mango', 'oranges', 'bananas', 'lettuce', 'oranges', 'mango', 'apples', 'lettuce']
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
+
+export async function startMarket(canvas, onSelect, onActivity, onFailure) {
+  // MonstarX owns package.json. Use the pinned browser ESM distribution for
+  // both local development and preview, without an external runtime request.
+  const [T, images] = await Promise.all([import('./three-r180/three.module.min.js'), loadAtlases()])
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.autoClear = false
+  const m = createMaterials(T, images, renderer.capabilities.getMaxAnisotropy())
+  const scene = new T.Scene()
+  const world = new T.Group()
+  scene.add(world)
+  scene.background = new T.Color(0xfff1d8)
+  scene.fog = new T.FogExp2(0xffedcc, .017)
+  const camera = new T.PerspectiveCamera(61, 1, .045, 42)
+  const cartCamera = new T.PerspectiveCamera(56, 1, .05, 5)
+  const cartScene = new T.Scene()
+  const trolley = makeTrolley(T, m)
+  cartScene.add(trolley.group)
+  const light = new T.DirectionalLight(0xffedd2, 2.25)
+  light.position.set(-3.5, 6, 3.5)
+  const fill = new T.DirectionalLight(0xfff7e8, 1.14)
+  fill.position.set(4, 5, -1.5)
+  const ambient = new T.HemisphereLight(0xfff9ef, 0xffd9af, 1.22)
+  scene.add(light, fill, ambient)
+  cartScene.add(light.clone(), fill.clone(), ambient.clone())
+  buildStore(T, world, m)
+  const reflection = new T.WebGLRenderTarget(480, 270, {
+    generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+  })
+  const floor = createFloor(T, m.stone, reflection.texture)
+  scene.add(floor)
+
+  const pose = { ...entrance }
+  const keys = new Set()
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let paused = false
+  let destination = null
+  let frame = 0
+  let lastTime = 0
+  let gesture = null
+  let bob = 0
+  let swing = 0
+  let walkCycle = 0
+  let dirty = true
+  let disposed = false
+
+  function invalidate() {
+    if (!frame && !disposed) frame = requestAnimationFrame(draw)
+  }
+
+  function resize() {
+    const width = Math.max(canvas.clientWidth, 1)
+    const height = Math.max(canvas.clientHeight, 1)
+    const aspect = width / height
+    const scale = Math.min(window.devicePixelRatio, 1.8, Math.sqrt(2450000 / (width * height)))
+    renderer.setSize(Math.round(width * scale), Math.round(height * scale), false)
+    reflection.setSize(Math.round(width * .38), Math.round(height * .38))
+    camera.aspect = cartCamera.aspect = aspect
+    camera.fov = clamp(62 + (1.53 - aspect) * 20, 56, 84)
+    camera.updateProjectionMatrix()
+    cartCamera.updateProjectionMatrix()
+    // Place the handle at the same viewport height in landscape and portrait.
+    const size = clamp(aspect / 1.73, .43, 1.11)
+    trolley.group.scale.set(size, size, 1)
+    trolley.group.position.y = -.302 * (1 - size) - (aspect < .9 ? -.034 : .013)
+    dirty = true
+    invalidate()
+  }
+
+  function move(dt) {
+    const oldX = pose.x
+    const oldZ = pose.z
+    const oldYaw = pose.yaw
+    const held = (...codes) => Number(codes.some(code => keys.has(code)))
+    if (destination) {
+      const coefficient = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 5.8)
+      let residual = 0
+      for (const field of Object.keys(pose)) {
+        pose[field] += (destination[field] - pose[field]) * coefficient
+        residual += Math.abs(destination[field] - pose[field])
+      }
+      if (residual < .003) {
+        Object.assign(pose, destination)
+        destination = null
+      }
+    } else if (keys.size) {
+      const drive = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown')
+      const strafe = held('KeyD') - held('KeyA')
+      pose.yaw += (held('ArrowLeft') - held('ArrowRight')) * dt * 1.58
+      const distance = dt * 2.66
+      pose.x += (strafe * Math.cos(pose.yaw) - drive * Math.sin(pose.yaw)) * distance
+      pose.z -= (drive * Math.cos(pose.yaw) + strafe * Math.sin(pose.yaw)) * distance
+    }
+    pose.z = clamp(pose.z, -6.79, 5.78)
+    pose.x = clamp(pose.x, -.71, 1.48)
+    const travel = Math.hypot(oldX - pose.x, oldZ - pose.z)
+    if (travel || pose.yaw !== oldYaw) dirty = true
+    if (travel && !reducedMotion.matches) {
+      walkCycle += travel * 4.2
+      bob = Math.sin(walkCycle) * .004
+    } else bob *= .82
+    swing *= .85
+  }
+
+  function draw(time) {
+    frame = 0
+    const dt = Math.min(.05, (time - lastTime) * .001 || .016)
+    lastTime = time
+    if (!paused) move(dt)
+    camera.position.set(pose.x, 1.453 + bob, pose.z)
+    camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
+    trolley.group.rotation.y = swing
+    trolley.group.rotation.z = bob
+    if (dirty) {
+      floor.visible = false
+      world.scale.y = -1
+      renderer.setRenderTarget(reflection)
+      renderer.clear()
+      renderer.render(scene, camera)
+      renderer.setRenderTarget(null)
+      world.scale.y = 1
+      floor.visible = true
+      dirty = false
+    }
+    renderer.clear()
+    renderer.render(scene, camera)
+    renderer.clearDepth()
+    renderer.render(cartScene, cartCamera)
+    if (!paused && (destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003)) invalidate()
+  }
+
+  function go(department, product) {
+    const next = { ...destinations[department] }
+    if (department === 'produce' && product) {
+      const bin = bins.indexOf(product)
+      if (bin > 0) next.z = 5.12 - 1.3 * bin + 1.05
+      if (product === 'apples') next.z = 4.67
+    }
+    if (product === 'juice') next.z = -.88
+    next.yaw += Math.round((pose.yaw - next.yaw) / (2 * Math.PI)) * 2 * Math.PI
+    destination = next
+    dirty = true
+    invalidate()
+  }
+
+  const raycaster = new T.Raycaster()
+  const zones = [
+    { bounds: new T.Box3(new T.Vector3(-3.1, 0, -7.23), new T.Vector3(-1.2, 1.43, 5.78)), kind: 'produce' },
+    { bounds: new T.Box3(new T.Vector3(2.04, 0, -7.3), new T.Vector3(3.1, 2.65, 6.8)), kind: 'dairy' },
+    { bounds: new T.Box3(new T.Vector3(-3.99, 0, -9.8), new T.Vector3(4, 3.62, -8.31)), kind: 'bakery' },
+  ]
+  const ground = new T.Plane(new T.Vector3(0, 1, 0), 0)
+  const point = new T.Vector3()
+  function pick(event) {
+    const rect = canvas.getBoundingClientRect()
+    raycaster.setFromCamera({
+      x: (event.clientX - rect.left) / rect.width * 2 - 1,
+      y: 1 - (event.clientY - rect.top) / rect.height * 2,
+    }, camera)
+    for (const zone of zones) {
+      if (!raycaster.ray.intersectBox(zone.bounds, point)) continue
+      if (zone.kind === 'produce') return bins[clamp(Math.floor((5.77 - point.z) / 1.3), 0, bins.length - 1)]
+      if (zone.kind === 'dairy') return point.z > -.245 ? 'milk' : 'juice'
+      return 'sourdough'
+    }
+    return null
+  }
+
+  function down(event) {
+    if (event.button || !event.isPrimary || paused) return
+    canvas.focus({ preventScroll: true })
+    canvas.setPointerCapture(event.pointerId)
+    gesture = { x: event.clientX, y: event.clientY, yaw: pose.yaw, pitch: pose.pitch, moved: false }
+    destination = null
+  }
+  function drag(event) {
+    if (!event.isPrimary || paused) return
+    if (!gesture) {
+      canvas.style.cursor = pick(event) ? 'pointer' : 'grab'
+      return
+    }
+    const dx = event.clientX - gesture.x
+    const dy = event.clientY - gesture.y
+    if (!gesture.moved && Math.hypot(dx, dy) < 5) return
+    if (!gesture.moved) onActivity()
+    gesture.moved = true
+    canvas.style.cursor = 'grabbing'
+    const yaw = gesture.yaw + dx * 2.25 / canvas.clientWidth
+    if (!reducedMotion.matches) swing = clamp((yaw - pose.yaw) * .6, -.035, .035)
+    pose.yaw = yaw
+    pose.pitch = clamp(gesture.pitch + dy * 1.46 / canvas.clientHeight, -.53, .42)
+    dirty = true
+    invalidate()
+  }
+  function up(event) {
+    if (!gesture || !event.isPrimary) return
+    const click = !gesture.moved
+    gesture = null
+    canvas.style.cursor = 'grab'
+    if (!click || paused) return
+    const id = pick(event)
+    if (id) {
+      onSelect(id)
+      return
+    }
+    onActivity()
+    if (raycaster.ray.intersectPlane(ground, point)) {
+      destination = { ...pose, x: clamp(point.x, -.71, 1.48), z: clamp(point.z, -6.79, 5.78) }
+      invalidate()
+    }
+  }
+  function scroll(event) {
+    if (paused || event.ctrlKey) return
+    event.preventDefault()
+    onActivity()
+    const step = clamp(event.deltaY * .006, -1, 1)
+    const base = destination || pose
+    destination = {
+      ...pose,
+      x: clamp(base.x - Math.sin(pose.yaw) * step, -.71, 1.48),
+      z: clamp(base.z - Math.cos(pose.yaw) * step, -6.79, 5.78),
+    }
+    invalidate()
+  }
+  function keyDown(event) {
+    if (paused || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,[contenteditable]')) return
+    if (!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) return
+    event.preventDefault()
+    if (keys.has(event.code)) return
+    onActivity()
+    destination = null
+    keys.add(event.code)
+    invalidate()
+  }
+  function stop() {
+    gesture = null
+    keys.clear()
+  }
+
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  canvas.addEventListener('pointerdown', down, options)
+  canvas.addEventListener('pointermove', drag, options)
+  canvas.addEventListener('pointerup', up, options)
+  canvas.addEventListener('pointercancel', stop, options)
+  canvas.addEventListener('wheel', scroll, { ...options, passive: false })
+  canvas.addEventListener('webglcontextlost', onFailure, options)
+  window.addEventListener('keydown', keyDown, options)
+  window.addEventListener('keyup', event => keys.delete(event.code), options)
+  window.addEventListener('blur', stop, options)
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  resize()
+  return {
+    go,
+    updateCart(indices) {
+      trolley.setGoods(indices)
+      invalidate()
+    },
+    pause(value) {
+      paused = value
+      if (paused) stop()
+      else invalidate()
+    },
+    dispose() {
+      disposed = true
+      observer.disconnect()
+      controller.abort()
+      cancelAnimationFrame(frame)
+      const resources = new Set(trolley.reusable)
+      for (const root of [scene, cartScene]) root.traverse(node => {
+        if (node.isInstancedMesh) node.dispose()
+        if (node.geometry) resources.add(node.geometry)
+        if (node.material) resources.add(node.material)
+      })
+      for (const mat of m.icons) resources.add(mat)
+      resources.add(m.stone)
+      for (const resource of resources) {
+        resource.map?.dispose()
+        resource.bumpMap?.dispose()
+        resource.dispose()
+      }
+      reflection.dispose()
+      renderer.dispose()
+    },
+  }
+}

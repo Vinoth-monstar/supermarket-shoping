@@ -1,0 +1,138 @@
+// Each atlas is a WebP data URL so the native MonstarX project can sync it as text.
+import shelves from './textures/shelves.txt?raw'
+import finishes from './textures/finishes.txt?raw'
+import goods from './textures/goods.txt?raw'
+
+export async function loadAtlases() {
+  return Promise.all([shelves, finishes, goods].map(async source => {
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    return image
+  }))
+}
+
+export function createMaterials(T, images, anisotropy) {
+  const [shelves, finishes, goods] = images
+  function texture(canvas) {
+    const map = new T.CanvasTexture(canvas)
+    map.colorSpace = T.SRGBColorSpace
+    map.anisotropy = Math.min(8, anisotropy)
+    return map
+  }
+  function crop(image, x, y, w, h) {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * image.width)
+    canvas.height = Math.round(h * image.height)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, x * image.width, y * image.height, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height)
+    return texture(canvas)
+  }
+  const tile = (image, col, row) => crop(image, col * .5 + .003, row * .5 + .003, .494, .494)
+  const stone = tile(finishes, 0, 0)
+  const wood = tile(finishes, 1, 0)
+  const apple = tile(finishes, 0, 1)
+  for (const map of [wood, stone, apple]) map.wrapS = map.wrapT = T.MirroredRepeatWrapping
+  const rows = [0, .302, .614, 1]
+  const icons = Array.from({ length: 9 }, (_, index) => {
+    const row = Math.floor(index / 3)
+    const map = crop(goods, (index % 3) / 3 + .001, rows[row], 1/3 - .002, rows[row + 1] - rows[row])
+    return new T.MeshBasicMaterial({ map, alphaTest: .55, side: T.DoubleSide })
+  })
+  const photo = (map, color = 0xffffff) => new T.MeshBasicMaterial({ map, color })
+  const paint = (color, options) => new T.MeshStandardMaterial({ color, roughness: .7, ...options })
+
+  function sign(text, width, height, size, background, color, radius = 28) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = background
+    ctx.beginPath()
+    ctx.roundRect(0, 0, width, height, radius)
+    ctx.fill()
+    ctx.font = 'bold ' + size + 'px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = color
+    const lines = text.split('\n')
+    lines.forEach((line, i) => {
+      ctx.fillText(line, width / 2, height / 2 + size * (.04 + i - (lines.length - 1) / 2), width - size * .55)
+    })
+    return new T.MeshBasicMaterial({ map: texture(canvas), alphaTest: .45 })
+  }
+  // The fruit keeps its grain under the ceiling lights, even at close range.
+  const peel = apple.clone()
+  peel.repeat.set(2, 1)
+  peel.needsUpdate = true
+  return {
+    stone, icons, photo, paint, sign,
+    oak: paint(0xffe9cb, { map: wood }),
+    oakTrim: paint(0xd09962, { map: wood }),
+    foliage: photo(tile(finishes, 1, 1), 0xfffffa),
+    milk: photo(tile(shelves, 0, 0)),
+    juice: photo(tile(shelves, 1, 0)),
+    bakery: photo(tile(shelves, 0, 1)),
+    vegetables: photo(tile(shelves, 1, 1)),
+    loaves: photo(crop(shelves, .005, .644, .49, .29)),
+    apple: paint(0xefccc5, { map: apple, roughness: .31, vertexColors: true }),
+    mango: paint(0xffb221, { roughness: .36, vertexColors: true, bumpMap: peel, bumpScale: .0013 }),
+    orange: paint(0xff7708, { roughness: .4, vertexColors: true, bumpMap: peel, bumpScale: .0024 }),
+    green: paint(0x174633),
+    enamel: paint(0x133929, { roughness: .35 }),
+    black: paint(0x292b26),
+    steel: paint(0xbabbb5, { roughness: .35 }),
+    white: paint(0xfff4df),
+    light: new T.MeshBasicMaterial({ color: 0xfff9e6 }),
+  }
+}
+
+// Batch identical parts of the furniture, so the number of fruit and wire models
+// doesn't set the number of draw calls. Matrices are local to the parent.
+export function parts(T, parent) {
+  const groups = new Map()
+  const cube = new T.BoxGeometry()
+  const flat = new T.PlaneGeometry()
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 16)
+  const up = new T.Vector3(0, 1, 0)
+  const pose = new T.Object3D()
+  function add(geometry, material, position, scale, rotation = [0, 0, 0], color) {
+    if (!groups.has(geometry)) groups.set(geometry, new Map())
+    const materials = groups.get(geometry)
+    if (!materials.has(material)) materials.set(material, [])
+    pose.position.fromArray(position)
+    pose.scale.fromArray(scale)
+    if (rotation.isQuaternion) pose.quaternion.copy(rotation)
+    else pose.rotation.set(...rotation)
+    pose.updateMatrix()
+    materials.get(material).push({ matrix: pose.matrix.clone(), color })
+  }
+  function box(material, x, y, z, w, h, d, rotation, tint) {
+    add(cube, material, [x, y, z], [w, h, d], rotation, tint)
+  }
+  function panel(material, x, y, z, width, height, yaw = 0, roll = 0, tint) {
+    add(flat, material, [x, y, z], [width, height, 1], [0, yaw, roll], tint)
+  }
+  function rod(material, a, b, radius) {
+    const start = new T.Vector3(...a)
+    const end = new T.Vector3(...b)
+    const center = start.clone().lerp(end, .5)
+    const length = start.distanceTo(end)
+    const rotation = new T.Quaternion().setFromUnitVectors(up, end.sub(start).normalize())
+    add(cylinder, material, center.toArray(), [radius, length, radius], rotation)
+  }
+  function finish() {
+    for (const [geometry, materials] of groups) {
+      for (const [material, instances] of materials) {
+        const mesh = new T.InstancedMesh(geometry, material, instances.length)
+        instances.forEach(({ matrix, color }, index) => {
+          mesh.setMatrixAt(index, matrix)
+          if (color) mesh.setColorAt(index, color)
+        })
+        parent.add(mesh)
+      }
+    }
+    groups.clear()
+  }
+  return { add, box, rod, panel, finish }
+}
