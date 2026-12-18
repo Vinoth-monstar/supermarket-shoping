@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "supermarket-shoping",
+  "compatibility_date": "2025-09-02",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "main": "@tanstack/react-start/server-entry",
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "supermarket-shoping-db",
+      "database_id": "9a9a25ad-c2d7-4d53-9c31-408e89f2eb90",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
