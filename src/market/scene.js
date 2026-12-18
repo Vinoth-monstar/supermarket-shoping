@@ -34,7 +34,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
   const targets = createTargets(T)
   buildStore(T, world, m, targets.register)
-  const updateRegister = makeRegister(T, world, m)
+  const register = makeRegister(T, world, m)
   const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
     color: 0xfff9eb, depthTest: false, transparent: true,
   }))
@@ -69,6 +69,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   let destination = null
   let walk = null
   let previousAisle = null
+  let framing = 0
   let frame = 0
   let lastTime = 0
   let gesture = null
@@ -195,6 +196,24 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     const dt = Math.min(.05, (time - lastTime) * .001 || .016)
     lastTime = time
     if (!paused) move(dt)
+    // Keep the register readable alongside the payment panel. Ease the
+    // camera offset in on arrival and back out when returning to the aisle.
+    const framingTarget = previousAisle && !walk ? 1 : 0
+    if (framing !== framingTarget) {
+      const k = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 10)
+      framing += (framingTarget - framing) * k
+      if (Math.abs(framingTarget - framing) < .002) framing = framingTarget
+      dirty = true
+    }
+    if (dirty) {
+      const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1
+      const stacked = w <= h || (w <= 840 && h >= 505)
+      const dx = stacked ? 0 : Math.min(.21 * w, Math.max(.06 * w, 360 + .32 * h - w / 2))
+      const dy = stacked ? clamp(280 - .38 * h, .055 * h, .155 * h) : 0
+      camera.setViewOffset(w, h, dx * framing, dy * framing, w, h)
+      cartCamera.setViewOffset(w, h, dx * framing, 0, w, h)
+    }
+    const printing = register.tick(dt, reducedMotion.matches)
     const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9)
     camera.position.set(pose.x, 1.453 + bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
@@ -219,7 +238,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     renderer.render(scene, camera)
     renderer.clearDepth()
     renderer.render(cartScene, cartCamera)
-    if (settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
+    if (printing || framingTarget !== framing || settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
   }
 
   function go(id) {
@@ -354,9 +373,9 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
         invalidate()
       }
     },
-    updateCart(units, bill) {
+    updateCart(units, bill, receipt) {
       trolley.setGoods(units, reducedMotion.matches)
-      updateRegister(bill)
+      register.update(bill, receipt)
       dirty = true
       invalidate()
     },

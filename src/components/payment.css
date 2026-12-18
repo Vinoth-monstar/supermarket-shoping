@@ -1,0 +1,206 @@
+/* The register and the payment controls share the viewport. */
+.at-register { container-type: size; }
+.paid-header { margin-left: auto; }
+.payment-card {
+  position: absolute;
+  right: 2.6%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(302px, 29vw, 376px);
+  max-height: 94%;
+  overflow: auto;
+  padding: clamp(18px, 1.65vw, 27px);
+  color: var(--ink);
+  background: var(--cream);
+  border-radius: 24px;
+  box-shadow: 0 11px 44px #2c201537, 0 2px 8px #30200b2e;
+  animation: payment-arrival .3s ease-out;
+}
+.payment-heading, .payment-choices button, .upi-request, .demo-card > div, .receipt-actions, .previous-receipt {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.payment-card h2 {
+  font: 800 clamp(20px, 1.61vw, 26px)/1.22 Manrope, sans-serif;
+  letter-spacing: -.05em;
+  color: #143625;
+  outline: none;
+}
+.demo-flag {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: .025em;
+  color: #734210;
+  background: #ffe4ac;
+  border-radius: 50px;
+  padding: 6px 10px;
+  font-weight: 800;
+}
+.payment-card .review-link {
+  color: #2f6346;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 8px 0;
+  gap: 6px;
+}
+.review-link:hover, .previous-receipt:hover { text-decoration: underline; }
+.payment-choices { display: grid; gap: 10px; margin-top: 10px; }
+.payment-choices button, .upi-request {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border: 1px solid #dfdfd0;
+  border-radius: 16px;
+  background: #fffef9;
+  padding: 17px 14px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.payment-choices button:hover { border-color: #28734c; background: #f3f8eb; filter: none; }
+.payment-choices button > svg { flex: none; margin-left: auto; width: 18px; color: var(--green); }
+.payment-choices small, .upi-request small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #647265;
+  margin-top: 3px;
+}
+.payment-logo { flex: 0 0 48px; display: grid; place-items: center; color: var(--green); }
+.upi-mark { width: 48px; height: auto; }
+.preview-copy { text-align: center; margin: 16px 0 0; font-size: 13px; color: #636653; line-height: 1.4; }
+.payment-card .primary { margin-top: 15px; min-height: 44px; }
+.payment-card button:disabled { cursor: wait; }
+.method-back { width: 32px; height: 32px; border-radius: 50%; background: #e8ecda; flex-shrink: 0; }
+.upi-request { margin-top: 20px; gap: 10px; }
+.upi-request .upi-mark { margin-left: auto; }
+.request-icon { display: grid; place-items: center; width: 39px; height: 42px; border-radius: 11px; color: var(--green); background: #e9f1e1; }
+.demo-card {
+  display: grid;
+  gap: 24px;
+  color: #fffceb;
+  background: radial-gradient(ellipse at 92% 160%, #f2c963 0 33%, #83ac74 33.5% 46%, #3e8156 46.5% 60%, transparent 60.5%),
+              linear-gradient(120deg, #093f2c, #286449);
+  border: 1px solid #174c31;
+  padding: 16px 19px;
+  margin-top: 19px;
+  border-radius: 16px;
+  box-shadow: 0 5px 10px #15251122;
+}
+.demo-card > div { justify-content: space-between; font-size: 16px; }
+.demo-card span { letter-spacing: .1em; font: bold 18px monospace; padding: 3px 7px; border-radius: 6px; background: #12422d; }
+.card-chip { width: 33px; height: 25px; border-radius: 6px; border: 1px solid #fff4bb; background: linear-gradient(100deg, #b9914e, #ffe4a5 53%, #bc904a); }
+.pay-spin { animation: pay-spin .78s linear infinite; }
+.payment-card.complete { text-align: center; padding-block: 28px; }
+.success-seal {
+  width: 65px;
+  height: 65px;
+  margin: 3px auto 18px;
+  border-radius: 50%;
+  color: #fffef0;
+  background: #147148;
+  box-shadow: 0 0 0 7px #e0eed7;
+  display: grid;
+  place-items: center;
+  animation: payment-done .42s cubic-bezier(.25,1.48,.6,1);
+}
+.success-seal svg { width: 34px; height: 34px; }
+.payment-result { margin-top: 9px; font-weight: 750; color: var(--green); }
+.complete .preview-copy { margin-top: 6px; }
+.complete .primary { margin-top: 21px; }
+@keyframes payment-arrival { from { opacity: 0; translate: 0 14px; } }
+@keyframes payment-done { from { opacity: 0; transform: scale(.5); } }
+@keyframes pay-spin { to { transform: rotate(360deg); } }
+
+/* Stay below the physical screen on portrait devices. */
+@container (max-width: 840px) and (min-height: 505px), (max-aspect-ratio: 1/1) {
+  .payment-card {
+    width: min(406px, 94%);
+    top: auto;
+    bottom: max(13px, env(safe-area-inset-bottom));
+    transform: translateX(50%);
+    right: 50%;
+    padding: 16px 18px;
+    border-radius: 20px;
+  }
+  .at-register .return { bottom: auto; top: 12px; left: 13px; height: 41px; padding: 0 15px; font-size: 15px; }
+  .payment-choices { margin-top: 3px; gap: 7px; }
+  .payment-choices button { padding: 10px 13px; min-height: 52px; font-size: 15px; }
+  .payment-choices small { display: none; }
+  .payment-card .preview-copy { margin-top: 9px; }
+  .payment-card .review-link { padding: 7px 0; font-size: 14px; }
+  .payment-card .primary { margin-top: 11px; }
+  .demo-card { margin-top: 12px; gap: 12px; padding: 11px 16px; }
+  .payment-card.complete { padding-block: 17px; }
+  .success-seal { width: 45px; height: 45px; margin-bottom: 12px; box-shadow: 0 0 0 5px #e0eed7; }
+  .success-seal svg { width: 26px; height: 26px; }
+  .upi-request { padding: 12px; margin-top: 12px; }
+}
+@container (max-height: 504px) and (aspect-ratio > 1/1) {
+  .payment-card { width: clamp(242px, 40%, 308px); padding: 13px; top: 50%; }
+  .payment-card h2 { font-size: 18px; }
+  .payment-card .preview-copy { font-size: 12px; margin-top: 7px; }
+  .payment-card .review-link { font-size: 13px; padding-block: 6px; }
+  .payment-choices { margin-top: 2px; gap: 5px; }
+  .payment-choices small { display: none; }
+  .payment-choices button { padding: 8px; gap: 4px; font-size: 14px; }
+  .demo-card { gap: 7px; padding: 9px 14px; margin-top: 10px; }
+  .success-seal { width: 38px; height: 38px; margin-bottom: 13px; }
+  .payment-card.complete { padding-block: 12px; }
+  .payment-card .primary { margin-top: 7px; min-height: 36px; }
+  .payment-card .upi-request { margin-top: 9px; padding: 9px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .payment-card, .success-seal, .pay-spin { animation: none; }
+}
+
+.previous-receipt { justify-content: flex-start; font-weight: 700; color: var(--green); padding: 12px 17px; background: #edf2e6; border-radius: 14px; }
+.previous-receipt svg:last-of-type { margin-left: auto; }
+.receipt-dialog, .receipt-dialog .drawer header { background: #f2ede0; }
+.receipt-dialog .drawer { padding-bottom: 0; }
+.receipt-paper {
+  color: #153324;
+  background: #fffefa;
+  padding: 23px 20px;
+  box-shadow: 0 7px 19px #41372112;
+  border-radius: 13px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-brand { display: flex; align-items: center; justify-content: center; gap: 6px; font: 800 23px Manrope, sans-serif; letter-spacing: -.06em; color: var(--green); }
+.receipt-subtitle { text-align: center; font-size: 13px; margin-top: 4px; color: #657567; }
+.receipt-meta, .receipt-totals, .receipt-notice { border-top: 1px dashed #b9c5b8; margin-top: 18px; padding-top: 15px; }
+.receipt-paper p, .receipt-paper h3, .receipt-paper li { display: flex; gap: 10px; justify-content: space-between; }
+.receipt-paper p + p { margin-top: 7px; }
+.receipt-meta { font-size: 13px; }
+.receipt-meta p > :first-child { color: #647368; }
+.receipt-meta time { text-align: right; }
+.receipt-paper h3 { color: #657567; margin: 17px 0 12px; padding-top: 13px; border-top: 1px dashed #b9c5b8; font-size: 13px; }
+.receipt-paper li { font-size: 14px; margin-top: 13px; break-inside: avoid; }
+.receipt-paper li > div:last-child { text-align: right; flex-shrink: 0; }
+.receipt-paper small { display: block; margin-top: 1px; font-size: 12px; color: #627165; }
+.receipt-paper li div:last-child small, .receipt-totals p:nth-child(2) { color: #21724a; }
+.receipt-totals .total { font-size: 21px; font-weight: 800; margin-top: 15px; letter-spacing: -.04em; }
+.receipt-notice { text-align: center; font-size: 12px; color: #566257; line-height: 1.6; }
+.receipt-actions { position: sticky; bottom: 0; padding: 17px 0 max(17px, env(safe-area-inset-bottom)); background: #f2ede0; flex-wrap: wrap; }
+.receipt-actions .primary { flex: 1; font-size: 16px; }
+.receipt-actions .print-button { width: 44px; height: 44px; border: 1px solid #b6c2b6; border-radius: 50%; color: var(--green); }
+.receipt-actions [role=alert] { flex-basis: 100%; font-size: 14px; }
+@media(max-width: 380px) {
+  .receipt-dialog .drawer { padding-inline: 12px; }
+  .receipt-paper { padding-inline: 14px; }
+  .payment-card .payment-heading { gap: 6px; }
+  .payment-card h2 { font-size: 18px; }
+}
+@media print {
+  .store:has(.receipt-dialog) { display: block; height: auto; min-height: 0; overflow: visible; }
+  .store:has(.receipt-dialog) > :not(dialog), .receipt-dialog .drawer header, .receipt-actions { display: none; }
+  .receipt-dialog::backdrop { background: none; backdrop-filter: none; }
+  .receipt-dialog[open] { background: white; position: static; inset: auto; margin: auto; width: 100%; max-width: 460px; height: auto; max-height: none; overflow: visible; }
+  .receipt-dialog .drawer { display: block; padding: 0; min-height: 0; }
+  .receipt-totals, .receipt-notice { break-inside: avoid; }
+  .receipt-paper { background: white; box-shadow: none; }
+}

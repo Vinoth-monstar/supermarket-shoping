@@ -34,7 +34,7 @@ function laneSign(m) {
   return material
 }
 
-function drawBill(ctx, { count, total, savings }) {
+function drawBill(ctx, { count, total, savings }, receipt) {
   const width = ctx.canvas.width
   ctx.fillStyle = '#fffcf1'
   ctx.fillRect(0, 0, width, 640)
@@ -52,9 +52,21 @@ function drawBill(ctx, { count, total, savings }) {
   ctx.font = 'bold 45px "DM Sans", Arial, sans-serif'
   ctx.fillText(count + (count === 1 ? ' item' : ' items'), width - 60, 68)
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#506954'
-  ctx.font = 'bold 43px "DM Sans", Arial, sans-serif'
-  ctx.fillText('TOTAL TO PAY', width / 2, 222)
+  if (receipt) {
+    ctx.fillStyle = '#14724a'
+    ctx.beginPath()
+    ctx.arc(290, 234, 42, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.lineWidth = 9
+    ctx.strokeStyle = '#fffdf4'
+    ctx.stroke(new Path2D('M269 233 L285 249 L311 219'))
+    ctx.font = 'bold 57px "DM Sans", Arial, sans-serif'
+    ctx.fillText('Payment successful', 633, 237)
+  } else {
+    ctx.fillStyle = '#506954'
+    ctx.font = 'bold 43px "DM Sans", Arial, sans-serif'
+    ctx.fillText('TOTAL TO PAY', width / 2, 222)
+  }
   ctx.fillStyle = '#0b3d2a'
   ctx.font = '800 185px Manrope, Arial, sans-serif'
   ctx.fillText(formatPrice(total), width / 2, 378, width - 110)
@@ -62,7 +74,8 @@ function drawBill(ctx, { count, total, savings }) {
   ctx.fillRect(64, 500, width - 128, 3)
   ctx.fillStyle = '#196044'
   ctx.font = 'bold 48px "DM Sans", Arial, sans-serif'
-  ctx.fillText(savings ? 'You save ' + formatPrice(savings) : count ? 'All items added' : 'Your trolley is empty', width / 2, 566)
+  const summary = savings ? 'You save ' + formatPrice(savings) : count ? 'All items added' : 'Your trolley is empty'
+  ctx.fillText(receipt ? receipt.method + '  ·  Demo payment' : summary, width / 2, 566)
 }
 
 export function makeRegister(T, world, m) {
@@ -134,8 +147,32 @@ export function makeRegister(T, world, m) {
   box(graphite, -.957, 1.117, .036, .345, .198, .36)
   box(m.black, -.957, 1.218, .036, .35, .043, .372)
   box(glass, -.957, 1.241, .064, .284, .008, .059)
-  box(m.white, -.957, 1.305, .063, .23, .152, .004, [-.25, 0, 0])
-  for (let i = 0; i < 5; i++) box(m.steel, -.957, 1.277 + i * .016, .074 - i * .004, .175, .004, .003)
+  const paper = canvas2D(320, 560)
+  const paperFace = m.display(paper.canvas)
+  const slip = new T.Mesh(new T.PlaneGeometry(.23, 1), paperFace)
+  slip.rotation.x = -.19
+  station.add(slip)
+  function printReceipt(receipt) {
+    paper.fillStyle = '#fff9e9'
+    paper.fillRect(0, 0, 320, 560)
+    paper.fillStyle = '#244031'
+    paper.textAlign = 'center'
+    paper.font = 'bold 38px Arial, sans-serif'
+    paper.fillText('SuperMarket', 160, 64)
+    paper.font = '25px monospace'
+    paper.fillText(receipt?.id ?? 'EXPRESS • 01', 160, 113)
+    paper.fillStyle = '#808578'
+    for (let i = 0; i < 7; i++) {
+      paper.fillRect(28, 154 + i * 29, i % 2 ? 177 : 143, 7)
+      paper.fillRect(227, 154 + i * 29, 65, 7)
+    }
+    paper.fillStyle = '#153628'
+    paper.font = 'bold 49px Arial, sans-serif'
+    if (receipt) paper.fillText(formatPrice(receipt.total), 160, 414, 268)
+    paper.font = 'bold 26px Arial, sans-serif'
+    paper.fillText('DEMO RECEIPT', 160, 480)
+    paperFace.map.needsUpdate = true
+  }
   box(led, -.85, 1.147, .219, .038, .012, .008)
   // Tilted card terminal and tactile key grid.
   box(graphite, .922, 1.08, .25, .211, .131, .225)
@@ -182,8 +219,24 @@ export function makeRegister(T, world, m) {
   panel(screen, 0, 1.612, .367, 1.27, .706)
   box(led, .599, 1.23, .368, .033, .006, .005)
   finish()
-  return bill => {
-    drawBill(ctx, bill)
+  let lastId
+  let feed = 0
+  let printing = false
+  function update(bill, receipt) {
+    drawBill(ctx, receipt ?? bill, receipt)
     screen.map.needsUpdate = true
+    if (lastId === (receipt?.id ?? null)) return
+    lastId = receipt?.id ?? null
+    printReceipt(receipt)
+    printing = !!receipt
+    feed = 0
   }
+  function tick(dt, instant) {
+    if (printing) feed = instant ? 1 : Math.min(1, feed + dt / .78)
+    const length = .117 + .282 * feed
+    slip.scale.y = length
+    slip.position.set(-.957, 1.24 + Math.cos(.19) * length / 2, .064 - Math.sin(.19) * length / 2)
+    return printing && feed < 1
+  }
+  return { update, tick }
 }

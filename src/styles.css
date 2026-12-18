@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/payment.css";
 @source not "./market/three-r180";
 @source not "./market/textures";
 

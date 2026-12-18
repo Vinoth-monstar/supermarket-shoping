@@ -3,6 +3,9 @@ import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { billFor, changeQuantity, emptyCart } from '@/lib/cart'
+import { DigitalReceipt } from '@/components/digital-receipt'
+import { PaymentCard } from '@/components/payment-card'
+import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Receipt } from '@/lib/receipt'
 import { BasketDrawer } from '@/components/basket-drawer'
 import { byId, categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
 import atlas0 from '@/market/textures/groceries0.txt?raw'
@@ -19,7 +22,7 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
-const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Your bill' }
+const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Your bill', receipt: 'Digital receipt' }
 const departments = [
   ['apples', Apple], ['tomato', Carrot], ['milk', Milk], ['maaza', CupSoda], ['tata-tea', Coffee],
   ['atta', Wheat], ['haldi', Soup], ['lays', Cookie], ['maggi', CookingPot], ['wheat-bread', Croissant],
@@ -38,12 +41,35 @@ function ShopPage() {
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
   const [cart, setCart] = useState(emptyCart)
-  const [stage, setStage] = useState<'shopping' | 'walking' | 'billing'>('shopping')
+  const [stage, setStage] = useState<'shopping' | 'walking' | 'billing' | 'success'>('shopping')
+  const [method, setMethod] = useState<PaymentMethod | null>(null)
+  const [pending, setPending] = useState<Receipt | null>(null)
+  const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null)
+  const paid = stage === 'success' ? lastReceipt : null
   const bill = useMemo(() => billFor(cart.units), [cart])
   const { basket, count, total } = bill
   const product = products.find(item => item.id === selected)
   const neighbours = product ? products.filter(p => p.category === product.category) : []
   const quantity = product ? basket[product.id] || 0 : 0
+
+  useEffect(() => {
+    setLastReceipt(readReceipt())
+  }, [])
+
+  useEffect(() => {
+    if (!pending) return
+    // Only the explicit demo confirmation starts this animation. No provider
+    // requests, payment credentials or real order records are involved.
+    const timer = window.setTimeout(() => {
+      rememberReceipt(pending)
+      setLastReceipt(pending)
+      setCart(previous => ({ ...previous, units: [] }))
+      setStage('success')
+      setMethod(null)
+      setPending(null)
+    }, 950)
+    return () => window.clearTimeout(timer)
+  }, [pending])
 
   useEffect(() => {
     let cancelled = false
@@ -54,7 +80,7 @@ function ShopPage() {
     function fail() {
       if (cancelled) return
       setStatus('fallback')
-      setStage('shopping')
+      setStage(stage => stage === 'walking' ? 'billing' : stage)
     }
     import('@/market/scene').then(({ startMarket }) => startMarket(el, tooltip.current!, id => {
       setAtEntry(false)
@@ -89,8 +115,8 @@ function ShopPage() {
   }, [panel, status])
 
   useEffect(() => {
-    if (status === 'ready') view.current?.updateCart(cart.units, bill)
-  }, [cart, bill, status])
+    if (status === 'ready') view.current?.updateCart(cart.units, bill, paid)
+  }, [cart, bill, paid, status])
 
   function updateQuantity(id: string, value?: number) {
     setCart(previous => changeQuantity(previous, id, value))
@@ -100,31 +126,41 @@ function ShopPage() {
   }
   function checkout() {
     if (!count) return setPanel('cart')
-    if (!view.current || status !== 'ready') return setPanel('checkout')
     closePanel()
+    setMethod(null)
+    if (!view.current || status !== 'ready') return setStage('billing')
     setStage('walking')
     view.current.checkout(() => setStage('billing'))
   }
+  function pay() {
+    if (!method || pending || !bill.count || stage !== 'billing') return
+    setPending(demoReceipt(bill, method))
+  }
   function resume() {
+    setMethod(null)
     view.current?.resumeShopping()
     setStage('shopping')
     canvas.current?.focus({ preventScroll: true })
   }
   useEffect(() => {
-    if (stage === 'shopping' || panel) return
+    if (stage === 'shopping' || panel || pending || paid) return
     const back = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') resume()
+      if (event.key !== 'Escape') return
+      if (method) setMethod(null)
+      else resume()
     }
     window.addEventListener('keydown', back)
     return () => window.removeEventListener('keydown', back)
-  }, [stage, panel])
+  }, [stage, panel, method, pending, paid])
 
   function closePanel() {
     if (panel === 'search' || panel === 'deals') void navigate({ search: defaults, replace: true })
     setPanel(null)
   }
   function visit(id: string) {
+    if (pending) return
     closePanel()
+    setMethod(null)
     setStage('shopping')
     setAtEntry(id === 'entrance')
     setSelected(id === 'entrance' ? 'apples' : id)
@@ -140,10 +176,13 @@ function ShopPage() {
   }
 
   return <main className="store">
-    <header className="topbar">
+    <header className="topbar" inert={!!pending}>
       <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance')}>
         <ShoppingBasket strokeWidth={2.4} /><span>SuperMarket</span>
       </button>
+      {paid ? <button className="cart paid-header" onClick={() => setPanel('receipt')}>
+        <ReceiptText /> Digital receipt
+      </button> : <>
       <button className="search-trigger" aria-label="Search groceries" onClick={() => setPanel('search')}>
         <Search /><span>Search groceries</span>
       </button>
@@ -151,13 +190,14 @@ function ShopPage() {
       <button className="cart" aria-label={'Open trolley, ' + count + (count === 1 ? ' item, ' : ' items, ') + formatPrice(total)} onClick={() => setPanel(stage === 'billing' ? 'checkout' : 'cart')}>
         <ShoppingCart /><span aria-live="polite">{count}<span className="items"> {count === 1 ? 'item' : 'items'}</span> · {formatPrice(total)}</span>
       </button>
+      </>}
     </header>
 
-    <section className="viewport" aria-label="Interactive supermarket">
+    <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
       <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move.' : '3D express billing counter'} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
-      {status === 'fallback' && <div className="loading">
+      {status === 'fallback' && stage === 'shopping' && <div className="loading">
         <ShoppingBasket size={42} />
         <h2>3D view unavailable</h2>
         <button className="primary" onClick={() => setPanel('search')}>Browse groceries</button>
@@ -189,21 +229,29 @@ function ShopPage() {
         <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
         <button className="checkout floating" disabled={status === 'loading'} onClick={checkout}>Checkout <ArrowRight strokeWidth={2.5} /></button>
       </> : <>
-        <button className="aisles floating return" onClick={resume}><ArrowLeft /> Back to aisle</button>
+        {paid ? <button className="aisles floating return" onClick={() => visit('entrance')}><ShoppingBasket /> Shop again</button>
+          : <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /> Back to aisle</button>}
         {stage === 'walking' ? <>
           <div className="walk-status" role="status">Heading to express billing…</div>
           <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
         </> : <>
-          <output className="sr-only" aria-live="polite">Express billing. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>
-          <button className="checkout floating" onClick={() => setPanel('checkout')}><ReceiptText /> Review bill</button>
+          {!paid && <output className="sr-only" aria-live="polite">Express billing. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
+          {paid || count ? <PaymentCard amount={total} method={method} processing={!!pending} paid={paid}
+            onChoose={setMethod} onPay={pay} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
+            : <div className="walk-status" role="status">Your trolley is empty.</div>}
         </>}
       </>}
     </section>
 
-    <dialog ref={dialog} aria-labelledby="panel-title" onCancel={event => { event.preventDefault(); closePanel() }}
+    <dialog className={panel === 'receipt' ? 'receipt-dialog' : undefined} ref={dialog} aria-labelledby="panel-title" onCancel={event => { event.preventDefault(); closePanel() }}
       onClick={e => { if (e.target === e.currentTarget) closePanel() }}>
       {panel && <div className="drawer">
         <header><h2 id="panel-title">{titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
+        {panel === 'receipt' && lastReceipt && <DigitalReceipt receipt={lastReceipt} />}
+        {panel === 'cart' && lastReceipt && <button className="previous-receipt" onClick={() => {
+          dialog.current?.scrollTo(0, 0)
+          setPanel('receipt')
+        }}><ReceiptText size={18} /> Last receipt <ChevronRight size={17} /></button>}
         {panel === 'aisles' && <>
           <div className="destinations">
             {departments.map(([id, Icon]) =>
@@ -214,7 +262,7 @@ function ShopPage() {
           <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. You can also walk with the arrow keys or WASD.</p>
         </>}
         {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
-          bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={closePanel}
+          bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}
           onCheckout={stage === 'shopping' && status !== 'loading' ? checkout : undefined}
           onQuantity={updateQuantity} />}
         {(panel === 'search' || panel === 'deals') && <ProductBrowser query={search.q} category={search.category} deals={panel === 'deals'} basket={basket}
