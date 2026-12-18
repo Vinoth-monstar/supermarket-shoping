@@ -72,27 +72,68 @@ export function makeTrolley(T, m) {
     [.204, -.326, -.896, .181, .1], [-.095, -.332, -.819, .165, -.28],
     [.116, -.337, -.825, .154, .18], [-.026, -.281, -.948, .173, -.2],
   ]
-  const fruit = new T.SphereGeometry(1, 24, 18)
   const label = new T.PlaneGeometry()
-  const reusable = [fruit, label]
+  const twig = new T.CylinderGeometry(.004, .003, .04, 8)
+  const carton = new T.BoxGeometry(.178, .037, .124)
+  const stem = m.paint(0x512c11)
+  const leaf = m.paint(0x3b801e)
+  const avocado = m.paint(0x2e4721, { roughness: .85 })
+  const egg = m.paint(0xdfab72)
+  const pulp = m.paint(0xb29875)
+  const reusable = [label, twig, carton, stem, leaf, avocado, egg, pulp]
   const shadow = new T.MeshBasicMaterial({ color: 0x28261c, transparent: true, opacity: .16, depthWrite: false })
   const base = new T.Mesh(new T.PlaneGeometry(.555, .41), shadow)
   base.rotation.x = -Math.PI / 2
   base.position.set(0, -.479, -.9)
   group.add(base)
 
+  function makeItem(index, size) {
+    const item = new T.Group()
+    const { apple, round } = m.fruitShapes
+    function piece(geometry, material, position, scale = [1, 1, 1]) {
+      const mesh = new T.Mesh(geometry, material)
+      mesh.position.fromArray(position)
+      mesh.scale.fromArray(scale)
+      item.add(mesh)
+      return mesh
+    }
+    if (index <= 2) {
+      const radius = Math.min(.176, size) * .42
+      const material = [m.apple, m.mango, m.orange][index]
+      piece(index === 0 ? apple : round, material, [0, 0, 0], [radius, radius * (index === 1 ? 1.19 : 1), radius])
+      if (index === 0) {
+        piece(twig, stem, [0, radius, 0]).rotation.z = -.23
+        piece(round, leaf, [-.02, radius + .004, 0], [.028, .006, .014]).rotation.z = -.32
+      }
+    } else if (index === 10) {
+      for (const side of [-1, 1]) {
+        piece(round, avocado, [.041 * side, 0, 0], [.047, .073, .049]).rotation.z = -.21 * side
+      }
+    } else if (index === 9 || index === 11) {
+      const berries = index === 9
+      piece(carton, pulp, [0, -.02, 0])
+      for (let i = 0; i < 6; i++) {
+        const x = (i % 3 - 1) * .057
+        const z = i < 3 ? -.027 : .027
+        piece(round, berries ? m.apple : egg, [x, .009, z], [.027, .038, .026])
+        if (berries) piece(round, leaf, [x, .045, z], [.018, .006, .018])
+      }
+    } else {
+      const height = index >= 5 ? Math.max(.245, size) : Math.min(.176, size)
+      piece(label, m.icons[index], [0, 0, 0], [height, height, 1])
+    }
+    return item
+  }
+
   function setGoods(indices) {
     contents.clear()
     indices.slice(-slots.length).forEach((index, i) => {
       const [x, y, z, size, roll] = slots[i]
-      const curved = index <= 2
-      const mesh = new T.Mesh(curved ? fruit : label, curved ? [m.apple, m.mango, m.orange][index] : m.icons[index])
-      const height = index === 5 || index === 7 || index === 6 ? Math.max(.245, size) : Math.min(.176, size)
-      mesh.position.set(x, y + (height < .20 && i < 2 ? -.04 : 0), z)
-      mesh.rotation.z = roll
-      if (curved) mesh.scale.setScalar(height * .42)
-      else mesh.scale.set(height, height, 1)
-      contents.add(mesh)
+      const item = makeItem(index, size)
+      const tall = index >= 5 && index <= 7
+      item.position.set(x, y - (!tall && i < 2 ? .04 : 0), z)
+      item.rotation.z = roll
+      contents.add(item)
     })
   }
   return { group, setGoods, reusable }

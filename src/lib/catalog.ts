@@ -23,9 +23,9 @@ export const products: Product[] = [
   { id: 'milk', name: 'Fresh milk', category: 'Dairy & eggs', unit: '1 L', price: 58, icon: 5, department: 'dairy' },
   { id: 'juice', name: 'Orange juice', category: 'Dairy & eggs', unit: '500 ml', price: 79, original: 99, icon: 6, department: 'dairy' },
   { id: 'sourdough', name: 'Artisan sourdough', category: 'Bakery', unit: '500 g loaf', price: 70, icon: 7, department: 'bakery', image: images + 'artisan-sourdough.webp' },
-  { id: 'strawberries', name: 'Sweet strawberries', category: 'Fruits', unit: '250 g punnet', price: 129, icon: 0, department: 'produce', image: images + 'fresh-strawberries.webp' },
-  { id: 'avocados', name: 'Ripe Hass avocados', category: 'Vegetables', unit: 'Pack of 2', price: 189, icon: 4, department: 'produce', image: images + 'ripe-avocados.webp' },
-  { id: 'eggs', name: 'Farm-fresh brown eggs', category: 'Dairy & eggs', unit: 'Carton of 6', price: 72, icon: 5, department: 'dairy', image: images + 'farm-brown-eggs.webp' },
+  { id: 'strawberries', name: 'Sweet strawberries', category: 'Fruits', unit: '250 g punnet', price: 129, icon: 9, department: 'produce', image: images + 'fresh-strawberries.webp' },
+  { id: 'avocados', name: 'Ripe Hass avocados', category: 'Vegetables', unit: 'Pack of 2', price: 189, icon: 10, department: 'produce', image: images + 'ripe-avocados.webp' },
+  { id: 'eggs', name: 'Farm-fresh brown eggs', category: 'Dairy & eggs', unit: 'Carton of 6', price: 72, icon: 11, department: 'dairy', image: images + 'farm-brown-eggs.webp' },
 ]
 
 export function formatPrice(rupees: number) {

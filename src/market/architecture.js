@@ -117,25 +117,7 @@ export function buildStore(T, world, m) {
   }
 
   // Tiered crates and real meshes for the round fruit.
-  const fruitProfile = []
-  for (let i = 0; i <= 14; i++) {
-    const a = i / 14 * Math.PI
-    const r = Math.sin(a)
-    const y = -Math.cos(a)
-    fruitProfile.push(new T.Vector2(r * (.99 + y * .12), y * (.96 - .24 * Math.exp(-r * 5))))
-  }
-  const apple = new T.LatheGeometry(fruitProfile, 24)
-  const round = new T.SphereGeometry(1, 18, 14)
-  // Vertex colors soften the contact between tightly packed fruit.
-  for (const shape of [round, apple]) {
-    const vertices = shape.getAttribute('position')
-    const colors = []
-    for (let i = 0; i < vertices.count; i++) {
-      const brightness = .36 + .64 * Math.min(1, Math.max(0, vertices.getY(i) + .57))
-      colors.push(brightness, brightness, brightness)
-    }
-    shape.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  }
+  const { apple, round } = m.fruitShapes
   const leaf = new T.SphereGeometry(1, 7, 5)
   const fruitTypes = [0, 0, 1, 2, 3, 4, 2, 1, 0, 4]
   const priceTags = ['Apples   ₹96', 'Mangoes   ₹149', 'Oranges   ₹64', 'Bananas   ₹42', 'Lettuce   ₹49'].map(label =>
