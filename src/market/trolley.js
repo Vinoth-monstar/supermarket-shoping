@@ -63,15 +63,26 @@ export function makeTrolley(T, m) {
     rod(chrome, [-.314 + i * .0085, y, z], [.314 - i * .0085, y, z], i === 0 ? .009 : .003)
   }
   rod(handle, [-.308, -.305, -.682], [.308, -.305, -.682], .024)
+  // A shallow slotted insert inside the wire basket supports the bottom row.
+  for (let i = -13; i <= 13; i++) {
+    rod(trim, [i * .021, -.416, -1.101], [i * .021, -.416, -.712], .009)
+  }
+  for (const z of [-1.09, -.904, -.72]) rod(handle, [-.278, -.425, z], [.278, -.425, z], .009)
   finish()
 
   const contents = new T.Group()
   group.add(contents)
+  // Stagger the rows and stack smaller packs across the top. Reserve the
+  // last position for the newest addition when the loose display is full.
   const slots = [
-    [-.126, -.324, -.999, .286, .14], [.107, -.322, -1.004, .281, -.07],
-    [.004, -.335, -.878, .178, -.15], [-.20, -.319, -.878, .156, .22],
-    [.204, -.326, -.896, .181, .1], [-.095, -.332, -.819, .165, -.28],
-    [.116, -.337, -.825, .154, .18], [-.026, -.281, -.948, .173, -.2],
+    [-.108, -.312, -1.025, .198, .12], [.102, -.312, -1.018, .192, -.10],
+    [.006, -.304, -.908, .168, -.09], [-.204, -.296, -.925, .164, .18],
+    [.211, -.297, -.916, .159, -.15], [-.102, -.295, -.804, .153, -.17],
+    [.114, -.291, -.812, .155, .13], [-.233, -.238, -1.044, .127, .21],
+    [.227, -.235, -1.045, .131, -.17], [.003, -.224, -1.067, .143, .06],
+    [-.144, -.213, -.956, .139, -.15], [.142, -.218, -.962, .139, .23],
+    [-.027, -.217, -.855, .136, -.14], [.211, -.216, -.849, .12, -.21],
+    [-.204, -.209, -.844, .126, .21],
   ]
   const label = new T.PlaneGeometry()
   const twig = new T.CylinderGeometry(.004, .003, .04, 8)
@@ -83,13 +94,44 @@ export function makeTrolley(T, m) {
     bhindi: 0x649029, carrot: 0xff731f, garlic: 0xeedac7, cauliflower: 0xfff5ca,
   }).map(([id, color]) => [id, m.paint(color, { vertexColors: true, roughness: .52 })]))
   const reusable = [label, twig, stem, leaf, ...Object.values(skins)]
-  const shadow = new T.MeshBasicMaterial({ color: 0x28261c, transparent: true, opacity: .16, depthWrite: false })
+  const shapes = new Map()
+  const packed = m.sign('', 512, 144, 78, '#16442e', '#fff9ec')
+  const tag = new T.Mesh(new T.PlaneGeometry(.168, .047), packed)
+  tag.position.set(.012, -.257, -.679)
+  tag.visible = false
+  group.add(tag)
+  const shadow = new T.MeshBasicMaterial({ color: 0x183b30, transparent: true, opacity: .42, depthWrite: false })
   const base = new T.Mesh(new T.PlaneGeometry(.555, .41), shadow)
   base.rotation.x = -Math.PI / 2
-  base.position.set(0, -.479, -.9)
+  base.position.set(0, -.423, -.9)
   group.add(base)
 
-  function makeItem(id, size) {
+  // Bend the front of each package around its sides. Keep its label legible
+  // while the package pitches and turns on the way into the basket.
+  function packet(index) {
+    if (shapes.has(index)) return shapes.get(index)
+    const geometry = new T.PlaneGeometry(1, 1, 16, 8)
+    const vertices = geometry.attributes.position
+    const bottle = byId.maaza.tile <= index && index <= byId.bisleri.tile
+    const shades = []
+    for (let i = 0; i < vertices.count; i++) {
+      const x = vertices.getX(i) * 2
+      const y = vertices.getY(i) * 2
+      const depth = bottle ? Math.sqrt(1 - x * x) : 1 - x ** 6
+      vertices.setZ(i, (depth - .6) * (bottle ? .42 : .17) - y ** 6 * .032)
+      const shade = .63 + .37 * depth
+      shades.push(shade, shade, shade)
+    }
+    geometry.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
+    const material = m.productMaterials[index].clone()
+    material.vertexColors = true
+    reusable.push(geometry, material)
+    shapes.set(index, { geometry, material })
+    return { geometry, material }
+  }
+
+  function makeItem(id) {
+    const size = .176
     const index = byId[id].tile
     const item = new T.Group()
     const { apple, round } = m.fruitShapes
@@ -131,22 +173,88 @@ export function makeTrolley(T, m) {
       }
     } else {
       const img = m.packs[index]
-      const scale = Math.min(Math.min(size, .205) / img.width, .248 / img.height)
-      piece(label, m.productMaterials[index], [0, 0, 0], [img.width * scale, img.height * scale, 1])
+      const scale = Math.min(size / img.width, .224 / img.height)
+      const { geometry, material } = packet(index)
+      piece(geometry, material, [0, 0, 0], [img.width * scale, img.height * scale, img.width * scale])
     }
+    item.userData.bottom = new T.Box3().setFromObject(item).min.y
     return item
   }
 
-  function setGoods(ids) {
-    contents.clear()
-    ids.slice(-slots.length).forEach((id, i) => {
+  const placed = new Map()
+  let overflow = 0
+  let mostRecent = -1
+  function setGoods(units, instant) {
+    const extra = Math.max(0, units.length - slots.length)
+    if (extra !== overflow) {
+      overflow = extra
+      tag.visible = extra > 0
+      const ctx = packed.map.image.getContext('2d')
+      ctx.fillStyle = '#12452d'
+      ctx.fillRect(0, 0, 512, 144)
+      ctx.fillStyle = '#fff9ec'
+      ctx.fillText('+' + extra + ' packed', 256, 74, 463)
+      packed.map.needsUpdate = true
+    }
+    const visible = extra ? [...units.slice(0, slots.length - 1), units.at(-1)] : units
+    const keep = new Set(visible.map(unit => unit.key))
+    for (const [key, entry] of placed) {
+      if (!keep.has(key)) {
+        contents.remove(entry.mesh, entry.contact)
+        placed.delete(key)
+      }
+    }
+    visible.forEach(({ key, id }, i) => {
       const [x, y, z, size, roll] = slots[i]
-      const item = makeItem(id, size)
-      const tall = byId[id].tile >= 20
-      item.position.set(x, y - (!tall && i < 2 ? .04 : 0), z)
-      item.rotation.z = roll
-      contents.add(item)
+      const end = new T.Vector3(x, y, z)
+      const previous = placed.get(key)
+      if (previous && previous.position.equals(end)) return
+      const mesh = previous?.mesh ?? makeItem(id)
+      const dropping = !previous && key > mostRecent && !instant
+      const contact = previous?.contact ?? new T.Mesh(label, m.contact)
+      if (!previous) {
+        contact.rotation.x = -Math.PI / 2
+        contact.scale.set(.18, .116, 1)
+        contents.add(mesh, contact)
+      }
+      contact.position.set(x, -.404, z)
+      contact.visible = i < 7
+      const start = previous ? mesh.position.clone() : end.clone()
+      if (dropping) start.add(new T.Vector3(i % 2 ? .24 : -.24, .49, -.32))
+      placed.set(key, {
+        mesh, contact, position: end, start, roll, size: size / .176, dropping,
+        elapsed: instant || (!previous && !dropping) ? 1 : 0,
+        initialSize: previous ? mesh.scale.x : size / .176,
+        initialRoll: previous ? mesh.rotation.z : roll + (i % 2 ? -.6 : .6),
+      })
     })
+    mostRecent = Math.max(mostRecent, units.at(-1)?.key ?? -1)
   }
-  return { group, setGoods, reusable }
+
+  function tick(dt, instant, portrait) {
+    let animating = false
+    for (const entry of placed.values()) {
+      const { mesh, start, position, dropping, roll, size } = entry
+      const t = entry.elapsed = instant ? 1 : Math.min(1, entry.elapsed + dt / (dropping ? .58 : .26))
+      const u = dropping ? Math.min(1, t / .78) : t
+      const ease = u * u * (3 - 2 * u)
+      mesh.position.lerpVectors(start, position, ease)
+      if (dropping) {
+        // Gravity along the vertical axis, followed by a short damped rebound.
+        const rebound = Math.max(0, (t - .78) / .22)
+        mesh.position.y = start.y + (position.y - start.y) * u * u + .092 * rebound * (1 - rebound)
+      }
+      if (portrait && entry.contact.visible) {
+        const onTray = -.404 - mesh.userData.bottom * size
+        mesh.position.y += (Math.max(-.364, onTray) - position.y) * ease
+      }
+      mesh.rotation.z = entry.initialRoll + (roll - entry.initialRoll) * ease
+      mesh.rotation.y = dropping ? (1 - ease) * .74 : 0
+      mesh.rotation.x = dropping ? Math.sin(Math.PI * u) * .4 : 0
+      mesh.scale.setScalar(entry.initialSize + (size - entry.initialSize) * ease)
+      animating ||= t < 1
+    }
+    return animating
+  }
+  return { group, setGoods, tick, reusable }
 }

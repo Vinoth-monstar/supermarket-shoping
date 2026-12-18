@@ -29,15 +29,15 @@ export function buildStore(T, world, m, target) {
   }
 
   // The open strip between the fruit island and the chilled wall is the walkable area.
-  box(ceiling, 0, 3.96, -1, 10, .12, 20)
+  box(ceiling, 0, 3.96, 1, 10, .12, 23)
   for (let i = -24; i < 25; i++) {
     const x = i * .195
-    box(m.oak, x, 3.8, -1, .114, .215, 19, undefined, new T.Color().setScalar(.63 + random() * .36))
+    box(m.oak, x, 3.8, 1, .114, .215, 22, undefined, new T.Color().setScalar(.63 + random() * .36))
     if (i % 6 === 1) {
-      box(m.light, x + .097, 3.73, -1, .064, .035, 19)
+      box(m.light, x + .097, 3.73, 1, .064, .035, 22)
     }
   }
-  for (let z = -9; z < 9; z += 2.95) {
+  for (let z = -9; z < 12; z += 2.95) {
     box(m.oakTrim, 0, 3.66, z, 10, .09, .105)
     for (const x of [-3, -.7, 1.65, 3.6]) {
       rod(m.black, [x, 3.6, z], [x, 3.68, z], .091)
@@ -45,7 +45,7 @@ export function buildStore(T, world, m, target) {
     }
   }
   box(cream, 4.38, 1.92, -1, .16, 4, 20)
-  box(m.green, -4.21, 1.15, -1, .14, 2.3, 20)
+  box(m.green, -4.21, 1.15, -1.5, .14, 2.3, 17)
   for (let i = 0; i < greens.length; i++) {
     const z = 6.2 - i * 1.66
     const id = greens[i]
@@ -103,15 +103,6 @@ export function buildStore(T, world, m, target) {
   panel(m.sign('Fresh bread', 864, 228, 95, '#173a28', '#fff5e0', 12), .14, 1.18, -8.65, .85, .225)
   target('wheat-bread', .14, .66, -8.34, 1.02, 1.32)
   box(m.green, .14, 1.16, -8.69, .84, .22, .053)
-
-  // The entrance, seen when turning around.
-  box(cream, 0, 1.98, 7.25, 10, 4, .12)
-  for (let i = -2; i <= 2; i++) {
-    panel(m.foliage, i * 1.78, 1.85, 7.15, 1.8, 3.7, halfTurn)
-    box(m.green, i * 1.78 + .88, 1.8, 7.07, .083, 3.75, .12)
-  }
-  box(m.green, 0, 2.97, 7, 8.84, .52, .16)
-  panel(m.sign('SuperMarket', 1024, 200, 144, '#14422d', '#fffaea'), 0, 2.98, 6.91, 2.55, .5, halfTurn)
 
   // Keep the fridge frames at the entrance. The dry shelves beyond are open.
   for (let i = 0; i < cases.length; i++) {
@@ -266,8 +257,8 @@ export function createFloor(T, stone, reflection) {
         #include <colorspace_fragment>
       }`,
   })
-  const floor = new T.Mesh(new T.PlaneGeometry(9.4, 20), material)
+  const floor = new T.Mesh(new T.PlaneGeometry(9.4, 23), material)
   floor.rotation.x = -Math.PI / 2
-  floor.position.z = -1
+  floor.position.z = 1
   return floor
 }

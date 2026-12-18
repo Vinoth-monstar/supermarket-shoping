@@ -1,18 +1,20 @@
 import { ArrowRight, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import type { Bill } from '@/lib/cart'
 import { formatPrice, products } from '@/lib/catalog'
 import { ProductImage } from './product-browser'
 
 type BasketDrawerProps = {
   review: boolean
   onClose: () => void
-  basket: Record<string, number>
+  bill: Bill
+  atCounter: boolean
+  onCheckout?: () => void
   onQuantity: (id: string, quantity: number) => void
-  total: number
 }
 
-export function BasketDrawer({ review, onClose, basket, onQuantity, total }: BasketDrawerProps) {
+export function BasketDrawer({ review, atCounter, onClose, bill, onCheckout, onQuantity }: BasketDrawerProps) {
+  const { basket, total, savings } = bill
   const items = products.filter(product => basket[product.id] > 0)
-  const savings = items.reduce((sum, item) => sum + ((item.original ?? item.price) - item.price) * basket[item.id], 0)
   return <>
     {items.length ? <ul className="product-list">
       {items.map(product => {
@@ -36,10 +38,13 @@ export function BasketDrawer({ review, onClose, basket, onQuantity, total }: Bas
       })}
     </ul> : <div className="empty"><ShoppingCart size={34} />Your trolley is empty.</div>}
     <footer className="summary">
+      {review && savings > 0 && <p>Before offers <strong>{formatPrice(total + savings)}</strong></p>}
       {savings > 0 && <p>You save <strong>{formatPrice(savings)}</strong></p>}
       <p className="total">Total <strong>{formatPrice(total)}</strong></p>
       {review && <small>Preview only. Prices reflect BigBasket listings on 18 Dec 2026 and may vary locally. Ordering and payment are unavailable.</small>}
-      <button className="primary" onClick={onClose}>Keep shopping <ArrowRight size={19} /></button>
+      {onCheckout && items.length > 0 && !review
+        ? <button className="primary" onClick={onCheckout}>Checkout <ArrowRight size={19} /></button>
+        : <button className="primary" onClick={onClose}>{atCounter ? 'Back to counter' : 'Keep shopping'} <ArrowRight size={19} /></button>}
     </footer>
   </>
 }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { Apple, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, Search, ShoppingBasket, ShoppingCart, Soup, Tag, Wheat, X } from 'lucide-react'
+import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
+import { billFor, changeQuantity, emptyCart } from '@/lib/cart'
 import { BasketDrawer } from '@/components/basket-drawer'
 import { byId, categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
 import atlas0 from '@/market/textures/groceries0.txt?raw'
@@ -18,7 +19,7 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
-const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Review your trolley' }
+const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Your bill' }
 const departments = [
   ['apples', Apple], ['tomato', Carrot], ['milk', Milk], ['maaza', CupSoda], ['tata-tea', Coffee],
   ['atta', Wheat], ['haldi', Soup], ['lays', Cookie], ['maggi', CookingPot], ['wheat-bread', Croissant],
@@ -36,11 +37,12 @@ function ShopPage() {
   const [panel, setPanel] = useState<keyof typeof titles | null>(search.q || search.category !== defaults.category ? 'search' : null)
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
-  const [basket, setBasket] = useState<Record<string, number>>({ 'wheat-bread': 1, milk: 1 })
+  const [cart, setCart] = useState(emptyCart)
+  const [stage, setStage] = useState<'shopping' | 'walking' | 'billing'>('shopping')
+  const bill = useMemo(() => billFor(cart.units), [cart])
+  const { basket, count, total } = bill
   const product = products.find(item => item.id === selected)
   const neighbours = product ? products.filter(p => p.category === product.category) : []
-  const count = Object.values(basket).reduce((sum, n) => sum + n, 0)
-  const total = products.reduce((sum, item) => sum + (basket[item.id] || 0) * item.price, 0)
   const quantity = product ? basket[product.id] || 0 : 0
 
   useEffect(() => {
@@ -50,7 +52,9 @@ function ShopPage() {
     store.style.setProperty('--packs0', 'url(' + atlas0 + ')')
     store.style.setProperty('--packs1', 'url(' + atlas1 + ')')
     function fail() {
-      if (!cancelled) setStatus('fallback')
+      if (cancelled) return
+      setStatus('fallback')
+      setStage('shopping')
     }
     import('@/market/scene').then(({ startMarket }) => startMarket(el, tooltip.current!, id => {
       setAtEntry(false)
@@ -85,29 +89,43 @@ function ShopPage() {
   }, [panel, status])
 
   useEffect(() => {
-    const goods = Object.keys(basket).flatMap(id => {
-      return Array(Math.min(basket[id], 8)).fill(id)
-    })
-    view.current?.updateCart(goods)
-  }, [basket, status])
+    if (status === 'ready') view.current?.updateCart(cart.units, bill)
+  }, [cart, bill, status])
 
-  function updateQuantity(id: string, value: number) {
-    setBasket(previous => {
-      const next = { ...previous }
-      if (value <= 0) delete next[id]
-      else next[id] = Math.min(value, 99)
-      return next
-    })
+  function updateQuantity(id: string, value?: number) {
+    setCart(previous => changeQuantity(previous, id, value))
   }
   function add(id: string) {
-    setBasket(previous => ({ ...previous, [id]: Math.min(99, (previous[id] || 0) + 1) }))
+    updateQuantity(id)
   }
+  function checkout() {
+    if (!count) return setPanel('cart')
+    if (!view.current || status !== 'ready') return setPanel('checkout')
+    closePanel()
+    setStage('walking')
+    view.current.checkout(() => setStage('billing'))
+  }
+  function resume() {
+    view.current?.resumeShopping()
+    setStage('shopping')
+    canvas.current?.focus({ preventScroll: true })
+  }
+  useEffect(() => {
+    if (stage === 'shopping' || panel) return
+    const back = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') resume()
+    }
+    window.addEventListener('keydown', back)
+    return () => window.removeEventListener('keydown', back)
+  }, [stage, panel])
+
   function closePanel() {
     if (panel === 'search' || panel === 'deals') void navigate({ search: defaults, replace: true })
     setPanel(null)
   }
   function visit(id: string) {
     closePanel()
+    setStage('shopping')
     setAtEntry(id === 'entrance')
     setSelected(id === 'entrance' ? 'apples' : id)
     view.current?.go(id)
@@ -130,13 +148,13 @@ function ShopPage() {
         <Search /><span>Search groceries</span>
       </button>
       <button className="deals" aria-label="Deals" onClick={() => setPanel('deals')}><Tag /><span>Deals</span></button>
-      <button className="cart" aria-label={'Open trolley, ' + count + ' items, ' + formatPrice(total)} onClick={() => setPanel('cart')}>
+      <button className="cart" aria-label={'Open trolley, ' + count + (count === 1 ? ' item, ' : ' items, ') + formatPrice(total)} onClick={() => setPanel(stage === 'billing' ? 'checkout' : 'cart')}>
         <ShoppingCart /><span aria-live="polite">{count}<span className="items"> {count === 1 ? 'item' : 'items'}</span> · {formatPrice(total)}</span>
       </button>
     </header>
 
     <section className="viewport" aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label="3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move." />
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap products to select. Use arrow keys or WASD to move.' : '3D express billing counter'} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
       {status === 'fallback' && <div className="loading">
@@ -146,7 +164,7 @@ function ShopPage() {
         <button onClick={() => { setStatus('loading'); setRetry(n => n + 1) }}>Try 3D again</button>
       </div>}
 
-      {product && status !== 'loading' && <article className={'product-card' + (atEntry && status === 'ready' ? ' initial' : '')}>
+      {stage === 'shopping' && product && status !== 'loading' && <article className={'product-card' + (atEntry && status === 'ready' ? ' initial' : '')}>
         <button className="dismiss" aria-label="Close product" onClick={() => { setSelected(null); view.current?.clearSelection() }}><X size={16} /></button>
         {!atEntry && <div className="shelf-nav">
           <button aria-label="Previous product" onClick={() => adjacent(-1)}><ChevronLeft size={17} /></button>
@@ -167,8 +185,19 @@ function ShopPage() {
           <button aria-label={'Increase ' + product.name} disabled={quantity >= 99} onClick={() => add(product.id)}><Plus size={20} /></button>
         </div> : <button className="primary" onClick={() => add(product.id)}>Add to trolley <Plus size={21} /></button>}
       </article>}
-      <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
-      <button className="checkout floating" onClick={() => setPanel('checkout')}>Checkout <ArrowRight strokeWidth={2.5} /></button>
+      {stage === 'shopping' ? <>
+        <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
+        <button className="checkout floating" disabled={status === 'loading'} onClick={checkout}>Checkout <ArrowRight strokeWidth={2.5} /></button>
+      </> : <>
+        <button className="aisles floating return" onClick={resume}><ArrowLeft /> Back to aisle</button>
+        {stage === 'walking' ? <>
+          <div className="walk-status" role="status">Heading to express billing…</div>
+          <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
+        </> : <>
+          <output className="sr-only" aria-live="polite">Express billing. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>
+          <button className="checkout floating" onClick={() => setPanel('checkout')}><ReceiptText /> Review bill</button>
+        </>}
+      </>}
     </section>
 
     <dialog ref={dialog} aria-labelledby="panel-title" onCancel={event => { event.preventDefault(); closePanel() }}
@@ -184,7 +213,10 @@ function ShopPage() {
           </div>
           <p className="instructions">Drag to look around. Tap the floor to move or select a product on the shelf. You can also walk with the arrow keys or WASD.</p>
         </>}
-        {(panel === 'cart' || panel === 'checkout') && <BasketDrawer basket={basket} review={panel === 'checkout'} total={total} onClose={closePanel} onQuantity={updateQuantity} />}
+        {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
+          bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={closePanel}
+          onCheckout={stage === 'shopping' && status !== 'loading' ? checkout : undefined}
+          onQuantity={updateQuantity} />}
         {(panel === 'search' || panel === 'deals') && <ProductBrowser query={search.q} category={search.category} deals={panel === 'deals'} basket={basket}
           onSearch={(q, category) => void navigate({ search: { q, category }, replace: true })}
           onSelect={choose} onAdd={add} />}

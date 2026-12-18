@@ -2,6 +2,7 @@ import { createMaterials, loadAtlases } from './materials.js'
 import { buildStore, createFloor } from './architecture.js'
 import { byId, formatPrice } from '../lib/catalog'
 import { createTargets, viewpoint } from './targets.js'
+import { makeRegister, tillView } from './register.js'
 import { makeTrolley } from './trolley.js'
 
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
@@ -33,6 +34,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
   const targets = createTargets(T)
   buildStore(T, world, m, targets.register)
+  const updateRegister = makeRegister(T, world, m)
   const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
     color: 0xfff9eb, depthTest: false, transparent: true,
   }))
@@ -65,6 +67,8 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
   let destination = null
+  let walk = null
+  let previousAisle = null
   let frame = 0
   let lastTime = 0
   let gesture = null
@@ -87,6 +91,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     reflection.setSize(Math.round(width * .38), Math.round(height * .38))
     camera.aspect = cartCamera.aspect = aspect
     camera.fov = clamp(62 + (1.53 - aspect) * 20, 56, 84)
+    if (aspect < .42) camera.fov = Math.max(camera.fov, 360 / Math.PI * Math.atan(.374 / aspect))
     camera.updateProjectionMatrix()
     cartCamera.updateProjectionMatrix()
     // Place the handle at the same viewport height in landscape and portrait.
@@ -97,12 +102,64 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     invalidate()
   }
 
+  const smooth = t => t * t * (3 - 2 * t)
+  function faceNear(yaw) {
+    return yaw + Math.round((pose.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI
+  }
+
+  function checkout(onArrival) {
+    if (previousAisle) return
+    stop()
+    highlight(null)
+    previousAisle = { ...(destination || pose) }
+    destination = null
+    const distance = Math.hypot(tillView.x - pose.x, tillView.z - pose.z)
+    walk = {
+      start: { ...pose }, end: { ...tillView, yaw: faceNear(tillView.yaw) },
+      elapsed: 0, duration: 1.46 + distance * .117, onArrival,
+    }
+    canvas.style.cursor = 'default'
+    invalidate()
+  }
+
+  function advanceWalk(dt) {
+    // Finish the turn before rolling up to the display. A long trip spends
+    // proportionally more time travelling along the straight aisle.
+    const { start, end, duration, onArrival } = walk
+    walk.elapsed += dt
+    const t = reducedMotion.matches ? 1 : Math.min(1, walk.elapsed / duration)
+    const turn = smooth(Math.min(1, walk.elapsed / .82))
+    const travel = smooth(clamp((walk.elapsed - .32) / (duration - .32), 0, 1))
+    pose.yaw = start.yaw + (end.yaw - start.yaw) * turn
+    pose.pitch = start.pitch + (end.pitch - start.pitch) * turn
+    pose.x = start.x + (end.x - start.x) * smooth(Math.min(1, travel * 2))
+    pose.z = start.z + (end.z - start.z) * travel
+    dirty = true
+    if (t === 1) {
+      Object.assign(pose, end)
+      walk = null
+      onArrival()
+    }
+  }
+
+  function resumeShopping() {
+    if (!previousAisle) return
+    destination = { ...previousAisle, yaw: faceNear(previousAisle.yaw) }
+    previousAisle = null
+    walk = null
+    canvas.style.cursor = 'grab'
+    dirty = true
+    invalidate()
+  }
+
   function move(dt) {
     const oldX = pose.x
     const oldZ = pose.z
     const oldYaw = pose.yaw
     const held = (...codes) => Number(codes.some(code => keys.has(code)))
-    if (destination) {
+    if (walk) {
+      advanceWalk(dt)
+    } else if (destination) {
       const coefficient = reducedMotion.matches ? 1 : 1 - Math.exp(-dt * 5.8)
       let residual = 0
       for (const field of Object.keys(pose)) {
@@ -121,10 +178,11 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
       pose.x += (strafe * Math.cos(pose.yaw) - drive * Math.sin(pose.yaw)) * distance
       pose.z -= (drive * Math.cos(pose.yaw) + strafe * Math.sin(pose.yaw)) * distance
     }
-    pose.z = clamp(pose.z, -6.79, 5.78)
+    if (!previousAisle && !destination) pose.z = clamp(pose.z, -6.79, 5.78)
     pose.x = clamp(pose.x, -.71, 1.48)
     const travel = Math.hypot(oldX - pose.x, oldZ - pose.z)
     if (travel || pose.yaw !== oldYaw) dirty = true
+    if (walk && !reducedMotion.matches) swing = clamp((pose.yaw - oldYaw) * .21, -.043, .043)
     if (travel && !reducedMotion.matches) {
       walkCycle += travel * 4.2
       bob = Math.sin(walkCycle) * .004
@@ -137,6 +195,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     const dt = Math.min(.05, (time - lastTime) * .001 || .016)
     lastTime = time
     if (!paused) move(dt)
+    const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9)
     camera.position.set(pose.x, 1.453 + bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
     trolley.group.rotation.y = swing
@@ -160,14 +219,15 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     renderer.render(scene, camera)
     renderer.clearDepth()
     renderer.render(cartScene, cartCamera)
-    if (!paused && (destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003)) invalidate()
+    if (settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
   }
 
   function go(id) {
+    resumeShopping()
     const surface = targets.find(id)
     const next = surface ? viewpoint(surface) : { ...entrance }
     highlight(surface)
-    next.yaw += Math.round((pose.yaw - next.yaw) / (2 * Math.PI)) * 2 * Math.PI
+    next.yaw = faceNear(next.yaw)
     destination = next
     dirty = true
     invalidate()
@@ -186,7 +246,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   }
 
   function down(event) {
-    if (event.button || !event.isPrimary || paused) return
+    if (event.button || !event.isPrimary || paused || previousAisle) return
     tooltip.hidden = true
     canvas.focus({ preventScroll: true })
     canvas.setPointerCapture(event.pointerId)
@@ -194,7 +254,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     destination = null
   }
   function drag(event) {
-    if (!event.isPrimary || paused) return
+    if (!event.isPrimary || paused || previousAisle) return
     if (!gesture) {
       const surface = pick(event)
       canvas.style.cursor = surface ? 'pointer' : 'grab'
@@ -240,7 +300,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     }
   }
   function scroll(event) {
-    if (paused || event.ctrlKey) return
+    if (paused || previousAisle || event.ctrlKey) return
     event.preventDefault()
     activity()
     const step = clamp(event.deltaY * .006, -1, 1)
@@ -253,7 +313,7 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
     invalidate()
   }
   function keyDown(event) {
-    if (paused || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,[contenteditable]')) return
+    if (paused || previousAisle || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,[contenteditable]')) return
     if (!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) return
     event.preventDefault()
     if (keys.has(event.code)) return
@@ -286,8 +346,18 @@ export async function startMarket(canvas, tooltip, onSelect, onActivity, onFailu
   return {
     go,
     clearSelection: () => highlight(null),
-    updateCart(indices) {
-      trolley.setGoods(indices)
+    checkout,
+    resumeShopping,
+    skipWalk() {
+      if (walk) {
+        walk.elapsed = walk.duration
+        invalidate()
+      }
+    },
+    updateCart(units, bill) {
+      trolley.setGoods(units, reducedMotion.matches)
+      updateRegister(bill)
+      dirty = true
       invalidate()
     },
     pause(value) {

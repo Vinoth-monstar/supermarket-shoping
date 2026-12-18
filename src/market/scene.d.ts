@@ -1,7 +1,12 @@
+import type { Bill, Unit } from '../lib/cart'
+
 export interface MarketView {
   go: (id: string) => void
   clearSelection: () => void
-  updateCart: (ids: string[]) => void
+  updateCart: (units: Unit[], bill: Bill) => void
+  checkout: (onArrival: () => void) => void
+  skipWalk: () => void
+  resumeShopping: () => void
   pause: (value: boolean) => void
   dispose: () => void
 }

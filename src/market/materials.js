@@ -93,12 +93,25 @@ export function createMaterials(T, images, anisotropy) {
     })
     return new T.MeshBasicMaterial({ map: texture(canvas), alphaTest: .45 })
   }
+  // Soft contact patches ground the groceries and the counter hardware
+  // without adding a shadow-map pass to the moving camera.
+  const patch = document.createElement('canvas')
+  patch.width = patch.height = 128
+  const ctx = patch.getContext('2d')
+  const fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  fade.addColorStop(0, '#1e190fd6')
+  fade.addColorStop(.55, '#20180e8a')
+  fade.addColorStop(1, '#21190400')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, 128, 128)
+  const contact = new T.MeshBasicMaterial({ map: texture(patch), transparent: true, depthWrite: false })
+
   // The fruit keeps its grain under the ceiling lights, even at close range.
   const peel = apple.clone()
   peel.repeat.set(2, 1)
   peel.needsUpdate = true
   return {
-    stone, icons, paint, sign, fruitShapes: makeFruitShapes(T),
+    stone, icons, paint, sign, contact, fruitShapes: makeFruitShapes(T),
     oak: paint(0xffe9cb, { map: wood }),
     oakTrim: paint(0xd09962, { map: wood }),
     foliage: photo(tile(finishes, 1, 1), 0xfffffa),

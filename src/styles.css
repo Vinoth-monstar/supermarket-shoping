@@ -39,6 +39,7 @@ button, canvas { -webkit-tap-highlight-color: transparent; }
 .floating svg { width: 1.28em; height: 1.28em; }
 .aisles { left: 1.65%; background: var(--cream); }
 .checkout { right: 1.65%; background: #ffb006; color: #1c200c; font-size: clamp(19px, 1.73vw, 32px); font-weight: 800; }
+.walk-status { position: absolute; top: 5%; left: 50%; transform: translateX(-50%); background: var(--cream); color: var(--green); box-shadow: var(--shadow); padding: 12px 20px; font-size: clamp(14px, 1.14vw, 20px); font-weight: 700; border-radius: 40px; white-space: nowrap; }
 .product-card { position: absolute; left: 4.6%; bottom: 20.8%; background: var(--cream); padding: clamp(14px, 1.12vw, 21px); width: clamp(280px, 22.6vw, 395px); border-radius: clamp(20px, 1.6vw, 29px); box-shadow: var(--shadow); }
 .initial::before, .initial::after { content: ''; pointer-events: none; position: absolute; }
 .initial::before { height: 54px; bottom: 100%; width: 3px; background: #fff; transform: rotate(-27deg); transform-origin: bottom; left: 33%; }
@@ -125,7 +126,7 @@ dialog::backdrop { background: #10251552; backdrop-filter: blur(4px); }
   .product-info h1 { font-size: 16px; padding-right: 10px; }
   .details { gap: 2px; }
   .product-card .details small { font-size: 13px; }
-  .product-card:not(.initial) { width: min(278px, 80vw); bottom: max(82px, env(safe-area-inset-bottom)); }
+  .product-card:not(.initial) { width: min(278px, 80vw); bottom: max(33%, 89px); }
   .product-card .offer { padding: 2px 4px; font-size: 10px; }
   .topbar .cart { padding-inline: 9px; gap: 3px; }
   .product-card .price { font-size: 18px; }
@@ -142,6 +143,9 @@ dialog::backdrop { background: #10251552; backdrop-filter: blur(4px); }
 @media(max-width: 408px) {
   .brand span { display: none; }
   .brand svg { width: 31px; height: 31px; }
+}
+@media(max-width: 359px) {
+  .floating { padding: 0 11px; font-size: 14px; }
 }
 @media(max-height: 540px) {
   .product-card { width: 220px; left: 15px; bottom: 70px; padding: 10px; }
