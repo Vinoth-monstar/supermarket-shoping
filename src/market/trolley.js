@@ -1,5 +1,6 @@
 import { byId } from '../lib/catalog'
 import { parts } from './materials.js'
+import { flyToSlot } from './flight.js'
 
 export function makeTrolley(T, m) {
   const group = new T.Group()
@@ -183,6 +184,14 @@ export function makeTrolley(T, m) {
   }
 
   const placed = new Map()
+  // An empty gap between groceries shouldn't activate a shelf behind the wire.
+  const basket = new T.Box3(new T.Vector3(-.345, -.53, -1.14), new T.Vector3(.345, -.232, -.68))
+  const localRay = new T.Ray()
+  const inverse = new T.Matrix4()
+  function covers(ray) {
+    return localRay.copy(ray).applyMatrix4(inverse.copy(group.matrixWorld).invert()).intersectsBox(basket)
+  }
+
   // Raycasting sees the entire packet rectangle. Match the material's alpha
   // test so a transparent corner doesn't steal taps from groceries behind it.
   const masks = new WeakMap()
@@ -190,7 +199,9 @@ export function makeTrolley(T, m) {
     if (!placed.size) return null
     for (const { object, uv, distance } of raycaster.intersectObject(contents)) {
       const unit = object.parent.userData.unit
-      if (!unit) continue
+      // A second tap at the launch point should pick another pack, even
+      // while the first one is still crossing the shelf.
+      if (!unit || placed.get(unit.key)?.inFlight) continue
       const { map, alphaTest } = object.material
       if (alphaTest > 0 && map) {
         const image = map.image
@@ -209,7 +220,7 @@ export function makeTrolley(T, m) {
 
   let overflow = 0
   let mostRecent = -1
-  function setGoods(units, instant) {
+  function setGoods(units, instant, launches) {
     const extra = Math.max(0, units.length - slots.length)
     if (extra !== overflow) {
       overflow = extra
@@ -247,6 +258,7 @@ export function makeTrolley(T, m) {
       if (previous && previous.position.equals(end)) return
       const mesh = previous?.mesh ?? makeItem(id)
       const dropping = !previous && key > mostRecent && !instant
+      const flight = dropping && launches?.get(key)
       const contact = previous?.contact ?? new T.Mesh(label, m.contact)
       if (!previous) {
         mesh.userData.unit = unit
@@ -256,13 +268,14 @@ export function makeTrolley(T, m) {
       }
       contact.position.set(x, -.404, z)
       contact.visible = i < 7
-      const start = previous ? mesh.position.clone() : end.clone()
-      if (dropping) start.add(new T.Vector3(i % 2 ? .24 : -.24, .49, -.32))
+      const start = flight ? flight.start : previous ? mesh.position.clone() : end.clone()
+      if (dropping && !flight) start.add(new T.Vector3(i % 2 ? .24 : -.24, .49, -.32))
       placed.set(key, {
         mesh, contact, slot: i, position: end, start, roll, size: size / .176, dropping,
-        elapsed: instant || (!previous && !dropping) ? 1 : 0,
+        flight, inFlight: dropping,
+        elapsed: flight ? -1 : instant || (!previous && !dropping) ? 1 : 0,
         initialSize: previous ? mesh.scale.x : size / .176,
-        initialRoll: previous ? mesh.rotation.z : roll + (i % 2 ? -.6 : .6),
+        initialRoll: flight ? 0 : previous ? mesh.rotation.z : roll + (i % 2 ? -.6 : .6),
       })
     })
     mostRecent = Math.max(mostRecent, units.at(-1)?.key ?? -1)
@@ -271,27 +284,37 @@ export function makeTrolley(T, m) {
   function tick(dt, instant, portrait) {
     let animating = false
     for (const entry of placed.values()) {
-      const { mesh, start, position, dropping, roll, size } = entry
-      const t = entry.elapsed = instant ? 1 : Math.min(1, entry.elapsed + dt / (dropping ? .58 : .26))
+      const { mesh, start, position, dropping, roll, size, flight } = entry
+      const duration = flight ? .84 : dropping ? .58 : .26
+      // Start exactly at the pick, even on the first frame after being idle.
+      const t = entry.elapsed = instant ? 1 : entry.elapsed < 0 ? 0 : Math.min(1, entry.elapsed + dt / duration)
       const u = dropping ? Math.min(1, t / .78) : t
-      const ease = u * u * (3 - 2 * u)
-      mesh.position.lerpVectors(start, position, ease)
+      entry.inFlight = dropping && u < 1
+      let ease
+      if (flight) {
+        ease = flyToSlot(mesh.position, flight, position, u)
+      } else {
+        ease = u * u * (3 - 2 * u)
+        mesh.position.lerpVectors(start, position, ease)
+        if (dropping) mesh.position.y = start.y + (position.y - start.y) * u * u
+      }
       if (dropping) {
-        // Gravity along the vertical axis, followed by a short damped rebound.
         const rebound = Math.max(0, (t - .78) / .22)
-        mesh.position.y = start.y + (position.y - start.y) * u * u + .092 * rebound * (1 - rebound)
+        mesh.position.y += .092 * rebound * (1 - rebound)
       }
       if (portrait && entry.contact.visible) {
         const onTray = -.404 - mesh.userData.bottom * size
         mesh.position.y += (Math.max(-.364, onTray) - position.y) * ease
       }
       mesh.rotation.z = entry.initialRoll + (roll - entry.initialRoll) * ease
-      mesh.rotation.y = dropping ? (1 - ease) * .74 : 0
+      const turn = flight ? Math.sign(start.x - position.x) * Math.sin(Math.PI * u) : 0
+      mesh.rotation.z += turn * .25
+      mesh.rotation.y = flight ? turn * .42 : dropping ? (1 - ease) * .74 : 0
       mesh.rotation.x = dropping ? Math.sin(Math.PI * u) * .4 : 0
       mesh.scale.setScalar(entry.initialSize + (size - entry.initialSize) * ease)
       animating ||= t < 1
     }
     return animating
   }
-  return { group, setGoods, tick, hit, reusable }
+  return { group, setGoods, tick, hit, covers, reusable }
 }
