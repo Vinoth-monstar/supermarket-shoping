@@ -57,7 +57,7 @@ function ShopPage() {
   const quantity = product ? basket[product.id] || 0 : 0
   const canUndo = removal && removal.after === cart && !panel && !pending && (stage === 'shopping' || stage === 'billing')
 
-  // Return the accepted unit's key so each flight follows its own basket slot.
+  // The scene tracks where each physical unit came from, including duplicates.
   const addFromShelf = useEffectEvent((id: string) => {
     if (panel || pending || stage !== 'shopping') return null
     const next = changeQuantity(cart, id)
@@ -68,7 +68,7 @@ function ShopPage() {
     }
     setCart(next)
     setShelfNotice({ message: 'Added ' + item.name + ' · ' + formatPrice(item.price) })
-    return cart.nextKey
+    return next.units[next.units.length - 1]
   })
 
   useEffect(() => {
@@ -79,14 +79,15 @@ function ShopPage() {
   }, [shelfNotice, stage, panel])
 
   const removeFromTrolley = useEffectEvent((unit: Unit) => {
-    if (panel || pending || (stage !== 'shopping' && stage !== 'billing')) return
+    if (panel || pending || (stage !== 'shopping' && stage !== 'billing')) return false
     const after = removeUnit(cart, unit.key)
-    if (after === cart) return
+    if (after === cart) return false
     setMethod(null)
     setCart(after)
     setShelfNotice(null)
     setRemoval({ unit, before: cart, after })
     setShowTapHint(false)
+    return true
   })
 
   useEffect(() => {
@@ -253,7 +254,7 @@ function ShopPage() {
         <button onClick={() => { setMethod(null); setCart(removal.before); setRemoval(null) }}>Undo</button>
       </div>}
       {stage === 'shopping' && (shelfNotice || (showTapHint && count > 0)) && <div className="trolley-message hint" role="status">
-        {shelfNotice?.message ?? 'Tap a trolley item to remove it'}
+        {shelfNotice?.message ?? 'Tap a trolley item to put it back'}
       </div>}
       {status === 'loading' && <div role="status" className="loading"><ShoppingBasket size={42} />Opening the store…</div>}
       {status === 'fallback' && stage === 'shopping' && <div className="loading">
@@ -318,7 +319,7 @@ function ShopPage() {
             )}
             <button onClick={() => visit('entrance')}><Navigation />Back to entrance<ChevronRight size={19} /></button>
           </div>
-          <p className="instructions">Tap a shelf product to add one to your trolley. Tap it inside the trolley to remove it. Drag to look around, tap the floor to walk, or use the arrow keys or WASD.</p>
+          <p className="instructions">Tap a shelf product to add one to your trolley. Tap it in the trolley to send it back to its shelf. Drag to look around, tap the floor to walk, or use the arrow keys or WASD.</p>
         </>}
         {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
           bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}

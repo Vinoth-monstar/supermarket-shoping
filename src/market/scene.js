@@ -4,7 +4,7 @@ import { byId, formatPrice } from '../lib/catalog'
 import { createTargets, viewpoint } from './targets.js'
 import { makeRegister, tillView } from './register.js'
 import { makeTrolley } from './trolley.js'
-import { shelfFlight } from './flight.js'
+import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
@@ -26,6 +26,8 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   const cartScene = new T.Scene()
   const trolley = makeTrolley(T, m)
   const launches = new Map()
+  const origins = new WeakMap()
+  const returns = new Map()
   cartScene.add(trolley.group)
   const light = new T.DirectionalLight(0xffedd2, 2.25)
   light.position.set(-3.5, 6, 3.5)
@@ -217,6 +219,16 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     }
     const printing = register.tick(dt, reducedMotion.matches)
     const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9)
+    for (const [unit, flight] of returns) {
+      flight.elapsed += dt
+      if (reducedMotion.matches || flight.elapsed >= flight.duration) {
+        world.remove(flight.mesh)
+        returns.delete(unit)
+        dirty = true
+      } else {
+        flyToShelf(flight, flight.elapsed / flight.duration)
+      }
+    }
     camera.position.set(pose.x, 1.453 + bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
     trolley.group.rotation.y = swing
@@ -240,7 +252,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     renderer.render(scene, camera)
     renderer.clearDepth()
     renderer.render(cartScene, cartCamera)
-    if (printing || framingTarget !== framing || settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
+    if (returns.size || printing || framingTarget !== framing || settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
   }
 
   function go(id) {
@@ -274,12 +286,28 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
 
   function takeFromShelf(event, surface) {
     activity()
-    const key = onShelfTap(surface.id)
-    if (key === null || reducedMotion.matches) return
+    const unit = onShelfTap(surface.id)
+    if (!unit) return
     raycaster.ray.intersectPlane(surface.plane, point)
+    origins.set(unit, point.clone())
+    if (reducedMotion.matches) return
     const depth = -point.applyMatrix4(camera.matrixWorldInverse).z
     aim(event, cartCamera)
-    launches.set(key, shelfFlight(raycaster.ray, depth, trolley.group))
+    launches.set(unit.key, shelfFlight(raycaster.ray, depth, trolley.group))
+  }
+
+  function putBack(unit) {
+    if (!onRemove(unit) || reducedMotion.matches) return
+    // Products added from search, deals or the product card have no tap point.
+    const origin = origins.get(unit) ?? targets.find(unit.id)?.center
+    if (!origin) return
+    const mesh = trolley.release(unit)
+    if (!mesh) return
+    const flight = returnFlight(mesh, origin, camera, cartCamera)
+    flyToShelf(flight, 0)
+    world.add(mesh)
+    returns.set(unit, flight)
+    invalidate()
   }
 
   function down(event) {
@@ -334,7 +362,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     // must never remove a different unit or click through to the aisle.
     const released = pick(event)
     if (blocked || released.blocked) {
-      if (unit && unit.key === released.unit?.key) onRemove(unit)
+      if (unit && unit.key === released.unit?.key) putBack(unit)
       return
     }
     if (surface || released.surface) {
@@ -404,6 +432,14 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     },
     updateCart(units, bill, receipt) {
       tooltip.hidden = true
+      // Undo may arrive before landing. Retire the travelling copy before
+      // restoring the unit to its basket slot.
+      for (const [unit, flight] of returns) {
+        if (receipt || units.includes(unit)) {
+          world.remove(flight.mesh)
+          returns.delete(unit)
+        }
+      }
       trolley.setGoods(units, reducedMotion.matches, launches)
       launches.clear()
       register.update(bill, receipt)

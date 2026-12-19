@@ -184,6 +184,19 @@ export function makeTrolley(T, m) {
   }
 
   const placed = new Map()
+  const releasedSlots = new WeakMap()
+  // Detach only the tapped unit. The scene continues animating its real mesh,
+  // while the vacated slot and the rest of the trolley update immediately.
+  function release(unit) {
+    const entry = placed.get(unit.key)
+    if (!entry) return null
+    entry.mesh.updateWorldMatrix(true, false)
+    releasedSlots.set(unit, entry.slot)
+    contents.remove(entry.mesh, entry.contact)
+    placed.delete(unit.key)
+    return entry.mesh
+  }
+
   // An empty gap between groceries shouldn't activate a shelf behind the wire.
   const basket = new T.Box3(new T.Vector3(-.345, -.53, -1.14), new T.Vector3(.345, -.232, -.68))
   const localRay = new T.Ray()
@@ -248,8 +261,11 @@ export function makeTrolley(T, m) {
       const { key, id } = unit
       const previous = placed.get(key)
       let i = previous?.slot
-      if (i === undefined) i = free.shift()
-      else if (i >= 7 && free[0] < 7) {
+      if (i === undefined) {
+        const original = free.indexOf(releasedSlots.get(unit))
+        i = original < 0 ? free.shift() : free.splice(original, 1)[0]
+        releasedSlots.delete(unit)
+      } else if (i >= 7 && free[0] < 7) {
         free.push(i)
         i = free.shift()
       }
@@ -316,5 +332,5 @@ export function makeTrolley(T, m) {
     }
     return animating
   }
-  return { group, setGoods, tick, hit, covers, reusable }
+  return { group, setGoods, tick, hit, covers, release, reusable }
 }

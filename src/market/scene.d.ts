@@ -14,8 +14,8 @@ export interface MarketView {
 export function startMarket(
   canvas: HTMLCanvasElement,
   tooltip: HTMLDivElement,
-  onShelfTap: (product: string) => number | null,
+  onShelfTap: (product: string) => Unit | null,
   onActivity: () => void,
   onFailure: () => void,
-  onRemove: (unit: Unit) => void,
+  onRemove: (unit: Unit) => boolean,
 ): Promise<MarketView>
