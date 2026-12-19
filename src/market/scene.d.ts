@@ -1,10 +1,10 @@
-import type { Receipt } from '../lib/receipt'
+import type { PaymentMethod, Receipt } from '../lib/receipt'
 import type { Bill, Unit } from '../lib/cart'
 
 export interface MarketView {
   go: (id: string) => void
   clearSelection: () => void
-  updateCart: (units: Unit[], bill: Bill, receipt: Receipt | null) => void
+  updateCart: (units: Unit[], bill: Bill, receipt: Receipt | null, method: PaymentMethod | null) => void
   checkout: (onArrival: () => void) => void
   skipWalk: () => void
   resumeShopping: () => void

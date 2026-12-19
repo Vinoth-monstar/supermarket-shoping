@@ -7,13 +7,15 @@ import shelves from './textures/shelves.txt?raw'
 import finishes from './textures/finishes.txt?raw'
 import goods from './textures/goods.txt?raw'
 
-export async function loadAtlases() {
-  return Promise.all([shelves, finishes, goods, groceries0, groceries1].map(async source => {
-    const image = new Image()
-    image.src = source
-    await image.decode()
-    return image
-  }))
+export async function loadImage(source) {
+  const image = new Image()
+  image.src = source
+  await image.decode()
+  return image
+}
+
+export function loadAtlases() {
+  return Promise.all([shelves, finishes, goods, groceries0, groceries1].map(loadImage))
 }
 
 // Both the aisle and the trolley use the same mesh attributes and shading.

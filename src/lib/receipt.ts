@@ -71,7 +71,7 @@ export function methodName(method: PaymentMethod) {
 export function receiptImage(receipt: Receipt) {
   const canvas = document.createElement('canvas')
   const width = canvas.width = 920
-  const height = canvas.height = 778 + 102 * receipt.lines.length
+  const height = canvas.height = 840 + 102 * receipt.lines.length
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Unable to create receipt')
   const ink = '#123c2a', muted = '#54665b', cream = '#fffcf5'
@@ -93,7 +93,7 @@ export function receiptImage(receipt: Receipt) {
   text('DEMO RECEIPT', 79, 27, true, '#ffcf67', true)
   text(receipt.id, 197, 30, false, ink, true)
   text(receiptDate(receipt), 197, 26, true, muted)
-  text('Express billing · 01', 250, 28, false, muted)
+  text('MonBill POS demo · Counter 01', 250, 28, false, muted)
   text(methodName(receipt.method), 250, 28, true)
   rule(289)
   text(receipt.count + (receipt.count === 1 ? ' item' : ' items'), 347, 30, false, ink, true)
@@ -116,6 +116,8 @@ export function receiptImage(receipt: Receipt) {
   rule(y + 215)
   text('Payment successful · Preview only', y + 275, 29, false, ink, true)
   text('No money was charged. No order was placed.', y + 319, 26, false, muted)
+  text('Store built with MonstarX', y + 379, 26, false, ink, true)
+  text('monbill.biz  ·  monstarx.com', y + 379, 24, true, muted)
   return canvas
 }
 

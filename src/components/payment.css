@@ -11,16 +11,27 @@
   overflow: auto;
   padding: clamp(18px, 1.65vw, 27px);
   color: var(--ink);
-  background: var(--cream);
+  background: #fffef9;
   border-radius: 24px;
   box-shadow: 0 11px 44px #2c201537, 0 2px 8px #30200b2e;
   animation: payment-arrival .3s ease-out;
 }
-.payment-heading, .payment-choices button, .upi-request, .demo-card > div, .receipt-actions, .previous-receipt {
+.counter-brand, .payment-heading, .payment-choices button, .upi-request, .demo-card > div, .receipt-actions, .previous-receipt {
   display: flex;
   gap: 12px;
   align-items: center;
 }
+.counter-brand { padding-bottom: 16px; border-bottom: 1px solid #dfdfd0; margin-bottom: 15px; }
+.counter-brand img { width: 127px; }
+.counter-bill { margin-bottom: 18px; font-variant-numeric: tabular-nums; }
+.counter-bill ul { font-size: 14px; color: #526358; margin: 5px 0 12px; }
+.counter-bill li { display: flex; align-items: baseline; gap: 12px; padding-block: 3px; }
+.counter-bill li span:first-child { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.counter-bill li strong { min-width: 62px; text-align: right; color: var(--ink); }
+.counter-total { display: flex; align-items: center; justify-content: space-between; font-weight: 700; padding-top: 11px; border-top: 1px dashed #c3ccbd; color: var(--green); }
+.counter-total strong { font-size: 24px; font-weight: 800; letter-spacing: -.04em; }
+.explore-pos { display: inline-flex; gap: 4px; align-items: center; color: #215437; font-size: 15px; font-weight: 750; margin-top: 12px; min-height: 32px; }
+.complete .counter-brand { margin-bottom: 25px; }
 .payment-card h2 {
   font: 800 clamp(20px, 1.61vw, 26px)/1.22 Manrope, sans-serif;
   letter-spacing: -.05em;
@@ -32,19 +43,21 @@
   font-size: 12px;
   line-height: 1;
   letter-spacing: .025em;
-  color: #734210;
-  background: #ffe4ac;
+  color: #284015;
+  background: #e5ffad;
   border-radius: 50px;
   padding: 6px 10px;
   font-weight: 800;
 }
 .payment-card .review-link {
+  width: 100%;
   color: #2f6346;
   font-size: 15px;
   font-weight: 700;
   padding: 8px 0;
   gap: 6px;
 }
+.review-link svg:last-child { margin-left: auto; }
 .review-link:hover, .previous-receipt:hover { text-decoration: underline; }
 .payment-choices { display: grid; gap: 10px; margin-top: 10px; }
 .payment-choices button, .upi-request {
@@ -72,7 +85,7 @@
 .payment-logo { flex: 0 0 48px; display: grid; place-items: center; color: var(--green); }
 .upi-mark { width: 48px; height: auto; }
 .preview-copy { text-align: center; margin: 16px 0 0; font-size: 13px; color: #636653; line-height: 1.4; }
-.payment-card .primary { margin-top: 15px; min-height: 44px; }
+.payment-card .primary { margin-top: 15px; min-height: 44px; height: auto; padding: 10px; line-height: 1.3; }
 .payment-card button:disabled { cursor: wait; }
 .method-back { width: 32px; height: 32px; border-radius: 50%; background: #e8ecda; flex-shrink: 0; }
 .upi-request { margin-top: 20px; gap: 10px; }
@@ -115,6 +128,17 @@
 @keyframes payment-done { from { opacity: 0; transform: scale(.5); } }
 @keyframes pay-spin { to { transform: rotate(360deg); } }
 
+@container (max-height: 625px), (max-width: 840px), (max-aspect-ratio: 1/1) {
+  .counter-bill ul { display: none; }
+  .counter-bill + .payment-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .counter-bill { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+  .counter-bill .review-link { width: auto; font-size: 14px; }
+  .counter-total { border: 0; padding: 0; font-size: 0; }
+  .counter-total strong { font-size: 19px; }
+  .counter-brand, .complete .counter-brand { padding-bottom: 9px; margin-bottom: 9px; }
+  .counter-brand img { width: 108px; }
+  .complete .explore-pos { margin-top: 5px; font-size: 14px; }
+}
 /* Stay below the physical screen on portrait devices. */
 @container (max-width: 840px) and (min-height: 505px), (max-aspect-ratio: 1/1) {
   .payment-card {
@@ -153,6 +177,26 @@
   .payment-card .primary { margin-top: 7px; min-height: 36px; }
   .payment-card .upi-request { margin-top: 9px; padding: 9px; }
 }
+/* Keep the lane sign and register clear on short screens. */
+@container (max-height: 610px) and (max-width: 540px) {
+  .at-register .return { top: 7px; left: 6px; padding: 0; width: 40px; gap: 0; }
+  .at-register .return span { position: absolute; clip-path: inset(50%); }
+}
+@container (max-height: 575px) {
+  .payment-card, .payment-card.complete { padding-block: 12px; }
+  .payment-card .success-seal { display: none; }
+  .payment-card .demo-card { gap: 9px; padding-block: 9px; }
+  .payment-card .primary { margin-top: 8px; padding-block: 7px; }
+  .payment-card .payment-result { margin-top: 5px; }
+  .payment-card .preview-copy { font-size: 12px; margin-top: 5px; }
+  .payment-card .explore-pos { margin-top: 3px; }
+}
+@container (max-height: 305px) {
+  .payment-card .counter-brand { margin-bottom: 6px; padding-bottom: 6px; }
+  .payment-card .demo-card { margin-top: 7px; gap: 4px; padding-block: 6px; }
+  .payment-card .method-back { width: 26px; height: 26px; }
+  .payment-card .primary { font-size: 14px; }
+}
 @media(prefers-reduced-motion: reduce) {
   .payment-card, .success-seal, .pay-spin { animation: none; }
 }
@@ -185,6 +229,8 @@
 .receipt-paper li div:last-child small, .receipt-totals p:nth-child(2) { color: #21724a; }
 .receipt-totals .total { font-size: 21px; font-weight: 800; margin-top: 15px; letter-spacing: -.04em; }
 .receipt-notice { text-align: center; font-size: 12px; color: #566257; line-height: 1.6; }
+.receipt-credits { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; font-weight: 700; color: #236445; margin-top: 15px; }
+.receipt-credits a { text-decoration: underline; text-underline-offset: 3px; }
 .receipt-actions { position: sticky; bottom: 0; padding: 17px 0 max(17px, env(safe-area-inset-bottom)); background: #f2ede0; flex-wrap: wrap; }
 .receipt-actions .primary { flex: 1; font-size: 16px; }
 .receipt-actions .print-button { width: 44px; height: 44px; border: 1px solid #b6c2b6; border-radius: 50%; color: var(--green); }

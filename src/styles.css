@@ -19,13 +19,16 @@ button { display: inline-flex; align-items: center; justify-content: center; gap
 button:disabled { opacity: .5; cursor: default; }
 button:active { transform: scale(.97); }
 button:hover { filter: brightness(.94); }
-button:focus-visible, input:focus-visible { outline: 3px solid #e38613; outline-offset: 2px; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #e38613; outline-offset: 2px; }
 button, canvas { -webkit-tap-highlight-color: transparent; }
 .store { height: 100dvh; min-height: 300px; width: 100%; display: flex; flex-direction: column; color: var(--ink); background: var(--cream); overflow: hidden; }
 .topbar { display: flex; align-items: center; gap: clamp(12px, 1.6vw, 30px); padding: 0 clamp(17px, 2.25vw, 42px); height: clamp(66px, 5vw, 92px); flex: none; box-shadow: 0 2px 12px #43301b26; z-index: 1; }
 .topbar button { white-space: nowrap; }
 .brand { gap: .3em; font: 800 clamp(24px, 2.25vw, 43px) 'Manrope', sans-serif; letter-spacing: -.062em; color: #083f29; }
 .brand svg { width: 1.15em; height: 1.15em; }
+.builder-credit { display: flex; align-items: center; gap: 6px; min-height: 34px; padding-left: 1.25vw; border-left: 1px solid #cecfc1; color: #566057; font-size: 13px; font-weight: 600; flex: none; }
+.builder-credit img { width: 91px; }
+.builder-credit:hover, .explore-pos:hover { text-decoration: underline; }
 .search-trigger, .deals, .cart { height: 64%; border-radius: 100px; font-weight: 700; font-size: clamp(16px, 1.31vw, 23px); padding: 0 1.1em; }
 .topbar :is(.search-trigger,.deals,.cart) svg { width: 1.25em; height: 1.25em; }
 .search-trigger { margin: 0 auto; flex: 1; max-width: 42%; background: #efe8da; justify-content: flex-start; font-weight: 500; color: #5b5b51; letter-spacing: -.02em; }
@@ -110,9 +113,14 @@ dialog::backdrop { background: #10251552; backdrop-filter: blur(4px); }
 .destinations button svg:last-child { margin-left: auto; }
 .instructions, .empty { padding: 28px 0; font-size: 15px; }
 .empty { display: grid; justify-items: center; gap: 12px; margin-top: 12vh; }
+@media(max-width: 1110px) {
+  .builder-credit { flex-direction: column; align-items: start; gap: 0; font-size: 11px; line-height: 1.2; }
+  .builder-credit img { width: 78px; }
+}
 @media(max-width: 820px) {
   .topbar { height: 62px; gap: 10px; padding: 0 14px; }
-  .brand { font-size: 23px; margin-right: auto; }
+  .brand { font-size: 23px; }
+  .builder-credit { margin-right: auto; padding-left: 10px; }
   .deals, .search-trigger { width: 40px; height: 40px; padding: 0; flex: none; justify-content: center; border: none; background: transparent; color: var(--green); }
   .search-trigger span, .deals span { display: none; }
   .search-trigger { margin: 0; }
@@ -149,11 +157,14 @@ dialog::backdrop { background: #10251552; backdrop-filter: blur(4px); }
   .dismiss { right: 1px; top: 3px; }
   .drawer { padding: 0 20px 12px; }
 }
-@media(max-width: 408px) {
+@media(max-width: 525px) {
   .brand span { display: none; }
   .brand svg { width: 31px; height: 31px; }
+  .builder-credit { margin-left: 5px; }
 }
 @media(max-width: 359px) {
+  .builder-credit { padding-left: 5px; margin-left: 2px; font-size: 10px; }
+  .builder-credit img { width: 64px; }
   .floating { padding: 0 11px; font-size: 14px; }
 }
 @media(max-height: 540px) {

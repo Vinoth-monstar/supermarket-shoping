@@ -12,29 +12,29 @@ function canvas2D(w, h) {
   return canvas.getContext('2d')
 }
 
-function laneSign(m) {
+function laneSign(m, logo) {
   const ctx = canvas2D(1472, 268)
-  ctx.fillStyle = '#103c2c'
+  ctx.fillStyle = '#111c17'
   ctx.beginPath()
   ctx.roundRect(0, 0, 1472, 268, 26)
   ctx.fill()
-  ctx.fillStyle = '#ffb417'
-  ctx.fill(new Path2D('M132 42 L54 151 H111 L97 226 L190 105 H134 L158 42Z'))
-  ctx.fillStyle = '#fffae8'
-  ctx.font = 'bold 132px Arial, sans-serif'
+  ctx.fillStyle = '#fffdf6'
+  ctx.beginPath()
+  ctx.roundRect(6, 6, 804, 256, [22, 0, 0, 22])
+  ctx.fill()
+  ctx.drawImage(logo, 70, 69, 677, 130)
   ctx.textBaseline = 'middle'
-  ctx.fillText('Express billing', 236, 142, 901)
-  ctx.fillStyle = '#ffffff4d'
-  ctx.fillRect(1194, 46, 4, 176)
-  ctx.fillStyle = '#ffbc2e'
-  ctx.font = 'bold 132px Arial, sans-serif'
-  ctx.fillText('01', 1254, 142)
+  ctx.font = 'bold 94px "DM Sans", Arial, sans-serif'
+  ctx.fillText('Counter', 874, 141, 365)
+  ctx.fillStyle = '#dcff86'
+  ctx.font = 'bold 120px Manrope, Arial, sans-serif'
+  ctx.fillText('01', 1270, 138)
   const material = m.display(ctx.canvas)
   material.alphaTest = .5
   return material
 }
 
-function drawBill(ctx, { count, total, savings }, receipt) {
+function drawBill(ctx, { count, total, savings }, receipt, method, qr) {
   const width = ctx.canvas.width
   ctx.fillStyle = '#fffcf1'
   ctx.fillRect(0, 0, width, 640)
@@ -62,14 +62,21 @@ function drawBill(ctx, { count, total, savings }, receipt) {
     ctx.stroke(new Path2D('M269 233 L285 249 L311 219'))
     ctx.font = 'bold 57px "DM Sans", Arial, sans-serif'
     ctx.fillText('Payment successful', 633, 237)
+  } else if (method === 'UPI') {
+    // The sample artwork from MonBill's guide has no payment payload.
+    ctx.drawImage(qr, 60, 177, 292, 292)
+    ctx.fillStyle = '#506954'
+    ctx.font = 'bold 46px "DM Sans", Arial, sans-serif'
+    ctx.fillText('UPI  ·  DEMO QR', 751, 232)
   } else {
     ctx.fillStyle = '#506954'
     ctx.font = 'bold 43px "DM Sans", Arial, sans-serif'
-    ctx.fillText('TOTAL TO PAY', width / 2, 222)
+    ctx.fillText(method === 'Card' ? 'CARD  ·  DEMO TERMINAL' : 'TOTAL TO PAY', width / 2, 222)
   }
   ctx.fillStyle = '#0b3d2a'
   ctx.font = '800 185px Manrope, Arial, sans-serif'
-  ctx.fillText(formatPrice(total), width / 2, 378, width - 110)
+  const showQR = !receipt && method === 'UPI'
+  ctx.fillText(formatPrice(total), showQR ? 751 : width / 2, 378, showQR ? 674 : width - 110)
   ctx.fillStyle = '#d5dfcf'
   ctx.fillRect(64, 500, width - 128, 3)
   ctx.fillStyle = '#196044'
@@ -78,7 +85,7 @@ function drawBill(ctx, { count, total, savings }, receipt) {
   ctx.fillText(receipt ? receipt.method + '  ·  Demo payment' : summary, width / 2, 566)
 }
 
-export function makeRegister(T, world, m) {
+export function makeRegister(T, world, m, logo, qr) {
   const station = new T.Group()
   station.position.set(counter.x, 0, counter.z)
   station.rotation.y = Math.PI
@@ -127,7 +134,7 @@ export function makeRegister(T, world, m) {
     rod(glow, [x, 2.274, -.62], [x, 2.282, -.62], .18)
     rod(graphite, [side * .716, 2.52, -.46], [side * .716, 3.8, -.46], .009)
   }
-  panel(laneSign(m), 0, 2.508, -.45, 1.923, .35)
+  panel(laneSign(m, logo), 0, 2.508, -.45, 1.923, .35)
 
   // Oak counter, recessed ribbed front, inset scanner and receipt station.
   box(m.enamel, 0, .46, 0, 4.03, .9, 1.05)
@@ -157,27 +164,37 @@ export function makeRegister(T, world, m) {
     paper.fillRect(0, 0, 320, 560)
     paper.fillStyle = '#244031'
     paper.textAlign = 'center'
-    paper.font = 'bold 38px Arial, sans-serif'
-    paper.fillText('SuperMarket', 160, 64)
-    paper.font = '25px monospace'
-    paper.fillText(receipt?.id ?? 'EXPRESS • 01', 160, 113)
-    paper.fillStyle = '#808578'
-    for (let i = 0; i < 7; i++) {
-      paper.fillRect(28, 154 + i * 29, i % 2 ? 177 : 143, 7)
-      paper.fillRect(227, 154 + i * 29, 65, 7)
-    }
+    paper.drawImage(logo, 49, 31, 222, 43)
+    paper.font = 'bold 24px Arial, sans-serif'
+    paper.fillText('SuperMarket · 01', 160, 118)
+    paper.font = '21px monospace'
+    paper.fillText(receipt.id, 160, 149)
+    paper.fillRect(18, 170, 284, 2)
+    paper.font = '20px Arial, sans-serif'
+    receipt.lines.slice(0, 4).forEach((line, index) => {
+      const y = 206 + index * 32
+      paper.textAlign = 'left'
+      paper.fillText(line.quantity + ' × ' + line.name, 18, y, 179)
+      paper.textAlign = 'right'
+      paper.fillText(formatPrice(line.quantity * line.price), 302, y, 96)
+    })
+    paper.textAlign = 'center'
+    if (receipt.lines.length > 4) paper.fillText('+ ' + (receipt.lines.length - 4) + ' more', 160, 334)
+    paper.fillRect(18, 353, 284, 2)
     paper.fillStyle = '#153628'
     paper.font = 'bold 49px Arial, sans-serif'
-    if (receipt) paper.fillText(formatPrice(receipt.total), 160, 414, 268)
+    paper.fillText(formatPrice(receipt.total), 160, 414, 268)
     paper.font = 'bold 26px Arial, sans-serif'
-    paper.fillText('DEMO RECEIPT', 160, 480)
+    paper.fillText(receipt.method + ' · DEMO RECEIPT', 160, 472, 284)
     paperFace.map.needsUpdate = true
   }
   box(led, -.85, 1.147, .219, .038, .012, .008)
   // Tilted card terminal and tactile key grid.
   box(graphite, .922, 1.08, .25, .211, .131, .225)
   box(m.black, .922, 1.179, .286, .234, .33, .054, [-.66, 0, 0])
-  box(glass, .922, 1.248, .28, .194, .125, .012, [-.66, 0, 0])
+  const terminal = canvas2D(384, 248)
+  const terminalFace = m.display(terminal.canvas)
+  add(patch, terminalFace, [.922, 1.248, .28], [.194, .125, 1], [-.66, 0, 0])
   for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
     const face = r === 3 ? [beam, brass, led][c] : m.steel
     box(face, .922 + (c - 1) * .06, 1.18 - r * .028, .334 + r * .022, .047, .026, .012, [-.66, 0, 0])
@@ -222,18 +239,31 @@ export function makeRegister(T, world, m) {
   let lastId
   let feed = 0
   let printing = false
-  function update(bill, receipt) {
-    drawBill(ctx, receipt ?? bill, receipt)
+  function update(bill, receipt, method) {
+    drawBill(ctx, receipt ?? bill, receipt, method, qr)
     screen.map.needsUpdate = true
+    const card = (receipt?.method ?? method) === 'Card'
+    terminal.fillStyle = card ? '#dcff86' : '#142421'
+    terminal.fillRect(0, 0, 384, 248)
+    if (card) {
+      terminal.fillStyle = '#142421'
+      terminal.textAlign = 'center'
+      terminal.font = 'bold 45px Arial, sans-serif'
+      terminal.fillText(receipt ? 'DEMO PAID' : 'TAP CARD', 192, 84)
+      terminal.font = 'bold 75px Arial, sans-serif'
+      terminal.fillText(formatPrice(receipt?.total ?? bill.total), 192, 181, 345)
+    }
+    terminalFace.map.needsUpdate = true
     if (lastId === (receipt?.id ?? null)) return
     lastId = receipt?.id ?? null
-    printReceipt(receipt)
+    slip.visible = !!receipt
+    if (receipt) printReceipt(receipt)
     printing = !!receipt
     feed = 0
   }
   function tick(dt, instant) {
     if (printing) feed = instant ? 1 : Math.min(1, feed + dt / .78)
-    const length = .117 + .282 * feed
+    const length = .01 + .389 * feed
     slip.scale.y = length
     slip.position.set(-.957, 1.24 + Math.cos(.19) * length / 2, .064 - Math.sin(.19) * length / 2)
     return printing && feed < 1

@@ -1,4 +1,6 @@
-import { createMaterials, loadAtlases } from './materials.js'
+import { createMaterials, loadAtlases, loadImage } from './materials.js'
+import monbillLogo from '../brand/monbill.svg'
+import demoQR from '../brand/sample-qr.svg'
 import { buildStore, createFloor } from './architecture.js'
 import { byId, formatPrice } from '../lib/catalog'
 import { createTargets, viewpoint } from './targets.js'
@@ -12,7 +14,9 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFailure, onRemove) {
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
-  const [T, images] = await Promise.all([import('./three-r180/three.module.min.js'), loadAtlases()])
+  const [T, images, logo, qr] = await Promise.all([
+    import('./three-r180/three.module.min.js'), loadAtlases(), loadImage(monbillLogo), loadImage(demoQR),
+  ])
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.autoClear = false
   const m = createMaterials(T, images, renderer.capabilities.getMaxAnisotropy())
@@ -38,7 +42,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
   const targets = createTargets(T)
   buildStore(T, world, m, targets.register)
-  const register = makeRegister(T, world, m)
+  const register = makeRegister(T, world, m, logo, qr)
   const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
     color: 0xfff9eb, depthTest: false, transparent: true,
   }))
@@ -430,7 +434,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
         invalidate()
       }
     },
-    updateCart(units, bill, receipt) {
+    updateCart(units, bill, receipt, method) {
       tooltip.hidden = true
       // Undo may arrive before landing. Retire the travelling copy before
       // restoring the unit to its basket slot.
@@ -442,7 +446,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
       }
       trolley.setGoods(units, reducedMotion.matches, launches)
       launches.clear()
-      register.update(bill, receipt)
+      register.update(bill, receipt, method)
       dirty = true
       invalidate()
     },

@@ -21,7 +21,7 @@ export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
   return <>
     <article className="receipt-paper">
       <div className="receipt-brand"><ShoppingBasket strokeWidth={2.5} /> SuperMarket</div>
-      <div className="receipt-subtitle">Express billing · 01</div>
+      <div className="receipt-subtitle">MonBill POS demo · Counter 01</div>
       <div className="receipt-meta">
         <p><span>Receipt</span><strong>{receipt.id}</strong></p>
         <p><span>Date</span><time dateTime={new Date(receipt.created).toISOString()}>{receiptDate(receipt)}</time></p>
@@ -40,6 +40,10 @@ export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
         <p className="total">Demo total <strong>{formatPrice(receipt.total)}</strong></p>
       </div>
       <div className="receipt-notice"><strong>Payment successful · Preview only</strong><br />No money was charged. No order was placed.</div>
+      <div className="receipt-credits">
+        <a href="https://monbill.biz/" target="_blank" rel="noopener noreferrer">Explore MonBill</a>
+        <a href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">Build a store with MonstarX</a>
+      </div>
     </article>
     <div className="receipt-actions">
       {error && <p role="alert">The receipt couldn’t be saved. Try Print instead.</p>}

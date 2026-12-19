@@ -5,6 +5,7 @@ import { ProductBrowser, ProductImage, Price } from '@/components/product-browse
 import { billFor, changeQuantity, emptyCart, removeUnit, type Cart, type Unit } from '@/lib/cart'
 import { DigitalReceipt } from '@/components/digital-receipt'
 import { PaymentCard } from '@/components/payment-card'
+import monstarx from '@/brand/monstarx.svg'
 import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Receipt } from '@/lib/receipt'
 import { BasketDrawer } from '@/components/basket-drawer'
 import { byId, categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
@@ -22,7 +23,7 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
-const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Your bill', receipt: 'Digital receipt' }
+const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'MonBill · Your bill', receipt: 'Digital receipt' }
 const departments = [
   ['apples', Apple], ['tomato', Carrot], ['milk', Milk], ['maaza', CupSoda], ['tata-tea', Coffee],
   ['atta', Wheat], ['haldi', Soup], ['lays', Cookie], ['maggi', CookingPot], ['wheat-bread', Croissant],
@@ -168,8 +169,8 @@ function ShopPage() {
   }, [panel, status, pending])
 
   useEffect(() => {
-    if (status === 'ready') view.current?.updateCart(cart.units, bill, paid)
-  }, [cart, bill, paid, status])
+    if (status === 'ready') view.current?.updateCart(cart.units, bill, paid, method)
+  }, [cart, bill, paid, method, status])
 
   function updateQuantity(id: string, value?: number) {
     setCart(previous => changeQuantity(previous, id, value))
@@ -233,6 +234,9 @@ function ShopPage() {
       <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance')}>
         <ShoppingBasket strokeWidth={2.4} /><span>SuperMarket</span>
       </button>
+      <a className="builder-credit" href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">
+        Built with <img src={monstarx} alt="MonstarX" width="89" height="24" />
+      </a>
       {paid ? <button className="cart paid-header" onClick={() => setPanel('receipt')}>
         <ReceiptText /> Digital receipt
       </button> : <>
@@ -247,7 +251,7 @@ function ShopPage() {
     </header>
 
     <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing counter'} />
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : 'MonBill 3D express billing counter 01'} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {canUndo && <div className="trolley-message">
         <span role="status">Removed 1 × {byId[removal.unit.id].name}</span>
@@ -289,14 +293,14 @@ function ShopPage() {
         <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
         <button className="checkout floating" disabled={status === 'loading'} onClick={checkout}>Checkout <ArrowRight strokeWidth={2.5} /></button>
       </> : <>
-        {paid ? <button className="aisles floating return" onClick={() => visit('entrance')}><ShoppingBasket /> Shop again</button>
-          : <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /> Back to aisle</button>}
+        {paid ? <button className="aisles floating return" onClick={() => visit('entrance')}><ShoppingBasket /><span>Shop again</span></button>
+          : <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /><span>Back to aisle</span></button>}
         {stage === 'walking' ? <>
-          <div className="walk-status" role="status">Heading to express billing…</div>
+          <div className="walk-status" role="status">Heading to MonBill Counter 01…</div>
           <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
         </> : <>
-          {!paid && <output className="sr-only" aria-live="polite">Express billing. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
-          {paid || count ? <PaymentCard amount={total} method={method} processing={!!pending} paid={paid}
+          {!paid && <output className="sr-only" aria-live="polite">MonBill Counter 01. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
+          {paid || count ? <PaymentCard bill={bill} method={method} processing={!!pending} paid={paid}
             onChoose={setMethod} onPay={pay} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
             : !canUndo && <div className="walk-status" role="status">Your trolley is empty.</div>}
         </>}

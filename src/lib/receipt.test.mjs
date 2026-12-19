@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { billFor, changeQuantity, emptyCart } from './cart.ts'
-import { demoReceipt, methodName, readReceipt, rememberReceipt } from './receipt.ts'
+import { demoReceipt, methodName, readReceipt, receiptImage, rememberReceipt } from './receipt.ts'
 
 function sampleBill() {
   const cart = changeQuantity(changeQuantity(emptyCart, 'apples', 2), 'milk')
@@ -32,6 +32,32 @@ test('UPI and card capture independent, itemized price snapshots in paise', () =
 
 test('an empty trolley cannot be paid', () => {
   assert.throws(() => demoReceipt(billFor([]), 'UPI'), /empty/)
+})
+
+test('downloaded receipts credit both products and preserve the demo amount and disclaimer', t => {
+  const text = []
+  const canvas = { getContext: () => ({
+    fillRect() {},
+    fillText(value, x, y) {
+      assert.ok(x > 0 && x < canvas.width && y > 0 && y < canvas.height)
+      text.push(value)
+    },
+  }) }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'document', original)
+    else delete globalThis.document
+  })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => canvas } })
+  for (const method of ['UPI', 'Card']) {
+    text.length = 0
+    receiptImage(demoReceipt(sampleBill(), method))
+    assert.ok(text.includes('MonBill POS demo · Counter 01'))
+    assert.ok(text.includes('Store built with MonstarX'))
+    assert.ok(text.includes(methodName(method)))
+    assert.equal(text[text.indexOf('Demo total') + 1], '₹330')
+    assert.ok(text.includes('No money was charged. No order was placed.'))
+  }
 })
 
 test('only the last demo receipt is restored and invalid totals are rejected', t => {
