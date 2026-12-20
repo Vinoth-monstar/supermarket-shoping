@@ -1,8 +1,5 @@
 // Each atlas is a WebP data URL so the native MonstarX project can sync it as text.
-import groceries0 from './textures/groceries0.txt?raw'
-import groceries1 from './textures/groceries1.txt?raw'
 import { packTexture } from './shelves.js'
-import { products } from '../lib/catalog'
 import shelves from './textures/shelves.txt?raw'
 import finishes from './textures/finishes.txt?raw'
 import goods from './textures/goods.txt?raw'
@@ -14,8 +11,8 @@ export async function loadImage(source) {
   return image
 }
 
-export function loadAtlases() {
-  return Promise.all([shelves, finishes, goods, groceries0, groceries1].map(loadImage))
+export function loadAtlases(atlases) {
+  return Promise.all([shelves, finishes, goods, ...atlases].map(loadImage))
 }
 
 // Both the aisle and the trolley use the same mesh attributes and shading.
@@ -42,7 +39,7 @@ function makeFruitShapes(T) {
   return { apple, round }
 }
 
-export function createMaterials(T, images, anisotropy) {
+export function createMaterials(T, images, anisotropy, store) {
   const [shelves, finishes, goods] = images
   function texture(canvas) {
     const map = new T.CanvasTexture(canvas)
@@ -69,7 +66,7 @@ export function createMaterials(T, images, anisotropy) {
     const map = crop(goods, (index % 3) / 3 + .001, rows[row], 1/3 - .002, rows[row + 1] - rows[row])
     return new T.MeshBasicMaterial({ map, alphaTest: .55, side: T.DoubleSide })
   })
-  const packs = products.map(({ tile }) => packTexture(images[3 + Math.floor(tile / 40)], tile))
+  const packs = store.products.map(({ tile }) => packTexture(images[3 + Math.floor(tile / 40)], tile, store))
   const productMaterials = packs.map(canvas => new T.MeshBasicMaterial({
     map: texture(canvas), alphaTest: .49, side: T.DoubleSide,
   }))

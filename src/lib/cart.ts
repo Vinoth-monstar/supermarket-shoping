@@ -1,4 +1,4 @@
-import { byId } from './catalog.ts'
+import { stores, type Market } from './catalog.ts'
 
 export type Unit = { id: string, key: number }
 export type Cart = { units: Unit[], nextKey: number }
@@ -26,8 +26,9 @@ export function changeQuantity(cart: Cart, id: string, quantity?: number): Cart 
   return { units, nextKey }
 }
 
-// The header, bill, and register all use this one calculation in integer paise.
-export function billFor(units: Unit[]) {
+// The header, bill, and register all use this one calculation in integer paise or sen.
+export function billFor(units: Unit[], market: Market = 'in') {
+  const { byId } = stores[market]
   const basket: Record<string, number> = {}
   let total = 0
   let savings = 0
@@ -37,7 +38,7 @@ export function billFor(units: Unit[]) {
     total += product.price
     savings += (product.original ?? product.price) - product.price
   }
-  return { basket, count: units.length, total, savings }
+  return { market, basket, count: units.length, total, savings }
 }
 
 export type Bill = ReturnType<typeof billFor>

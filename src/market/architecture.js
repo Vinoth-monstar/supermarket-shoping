@@ -1,11 +1,14 @@
-import { byId, formatPrice, offer } from '../lib/catalog'
+import { stores, offer } from '../lib/catalog'
 import { cases, crates, greens, rails, fillCase } from './shelves.js'
 import { parts } from './materials.js'
 
 const halfTurn = Math.PI
 const right = Math.PI / 2
 
-export function buildStore(T, world, m, target) {
+export function buildStore(T, world, m, target, store = stores.in) {
+  const { byId, formatPrice } = store
+  const my = store.market === 'my'
+  const malayBays = ['Susu', 'Tenusu', 'Minuman', 'Teh & kopi', 'Barang dapur', 'Rempah', 'Snek', 'Pantri']
   const { box, panel, rod, add, finish } = parts(T, world)
   const cream = m.paint(0xffeed5)
   const ceiling = m.paint(0x967454)
@@ -87,7 +90,7 @@ export function buildStore(T, world, m, target) {
     target(id, x, 1.85, -9.59, 2.12, 1.72)
     ticket(id, name, x, 1.86, -9.56, .81)
   }
-  for (const [x, id, name] of [[-1.14, 'wheat-bread', 'Whole wheat'], [1.42, 'brown-bread', 'Brown bread']]) {
+  for (const [x, id, name] of [[-1.14, 'wheat-bread', 'Whole wheat'], [1.42, 'brown-bread', my ? 'Wholemeal' : 'Brown bread']]) {
     target(id, x, .8, -8.36, 1.55, 1.6)
     ticket(id, name, x, 1.1, -8.406, .66)
     box(m.oak, x, 1.058, -8.76, 1.21, .18, .67)
@@ -100,7 +103,7 @@ export function buildStore(T, world, m, target) {
     box(m.oakTrim, x, 1.11, -8.442, 1.23, .17, .042)
   }
   box(m.oakTrim, .14, 1.04, -8.69, .82, .07, .23)
-  panel(m.sign('Fresh bread', 864, 228, 95, '#173a28', '#fff5e0', 12), .14, 1.18, -8.65, .85, .225)
+  panel(m.sign(my ? 'Roti segar' : 'Fresh bread', 864, 228, 95, '#173a28', '#fff5e0', 12), .14, 1.18, -8.65, .85, .225)
   target('wheat-bread', .14, .66, -8.34, 1.02, 1.32)
   box(m.green, .14, 1.16, -8.69, .84, .22, .053)
 
@@ -113,8 +116,8 @@ export function buildStore(T, world, m, target) {
     box(greenTrim, 2.28, .166, z, .16, .31, 1.685)
     box(m.black, 2.31, .034, z, .16, .07, 1.686)
     box(m.oak, 2.29, 2.53, z, .19, .26, 1.69)
-    panel(m.sign(name, 630, 112, 76, '#173f2d', '#fff7df', 10), 2.184, 2.53, z, 1.04, .185, -right)
-    const stock = m.display(fillCase(rows, m.packs, chilled, z, target))
+    panel(m.sign(my ? malayBays[i] : name, 630, 112, 76, '#173f2d', '#fff7df', 10), 2.184, 2.53, z, 1.04, .185, -right)
+    const stock = m.display(fillCase(rows, m.packs, chilled, z, target, store))
     panel(stock, 2.216, 1.368, z, 1.68, 2.056, -right)
     for (const y of rails) {
       box(chilled ? m.steel : m.oakTrim, 2.215, y, z, .13, .024, 1.68)
@@ -146,8 +149,10 @@ export function buildStore(T, world, m, target) {
   const { apple, round } = m.fruitShapes
   const leaf = new T.SphereGeometry(1, 7, 5)
   const fruitTypes = [0, 0, 1, 2, 3, 1, 0, 1, 2, 2]
-  const labels = ['Shimla', 'Ambri', 'Mosambi', 'Oranges', 'Bananas', 'Guava', 'Anar', 'Papaya', 'Grapes', 'Kiwi']
-  const colours = { guava: 0xa1d34b, pomegranate: 0xa21b36, papaya: 0xffb738, grapes: 0x4a315d, kiwi: 0x977044 }
+  const labels = my
+    ? ['Fuji', 'Epal merah', 'Mangga', 'Oren', 'Pisang', 'Jambu batu', 'Buah naga', 'Limau bali', 'Anggur', 'Kiwi']
+    : ['Shimla', 'Ambri', 'Mosambi', 'Oranges', 'Bananas', 'Guava', 'Anar', 'Papaya', 'Grapes', 'Kiwi']
+  const colours = { guava: 0xa1d34b, pomegranate: my ? 0xec3969 : 0xa21b36, papaya: my ? 0xcada59 : 0xffb738, grapes: 0x4a315d, kiwi: 0x977044 }
   for (let i = 0; i < crates.length; i++) {
     const z = 5.12 - 1.3 * i
     const id = crates[i]
@@ -210,8 +215,8 @@ export function buildStore(T, world, m, target) {
       rod(m.black, [x + dx, y + height * .495, z + dz], [x + dx, 3.83, z + dz], .008)
     }
   }
-  hanging(m.sign('01   Fresh produce', 1152, 280, 112, '#123e2d', '#fff8e3'), -1.53, 2.65, 1.29, 2.11, .12)
-  hanging(m.sign('02   Dairy', 896, 216, 112, '#123e2d', '#fff8e3'), 1.38, 2.64, -.48, 1.53, -.24)
+  hanging(m.sign(my ? '01   Buah segar' : '01   Fresh produce', 1152, 280, 112, '#123e2d', '#fff8e3'), -1.53, 2.65, 1.29, 2.11, .12)
+  hanging(m.sign(my ? '02   Tenusu' : '02   Dairy', 896, 216, 112, '#123e2d', '#fff8e3'), 1.38, 2.64, -.48, 1.53, -.24)
   for (const [id, z] of [['ambri', 3.22], ['grapes', -4.85]]) {
     const board = m.sign(offer(byId[id]).toUpperCase().replace(' ', '\n'), 460, 494, 174, '#f34a0c', '#fff6df', 40)
     target(id, -2.18, 1.79, z, .45, .48, .57)

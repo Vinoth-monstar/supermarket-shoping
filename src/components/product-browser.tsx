@@ -1,5 +1,5 @@
 import { ArrowUpRight, Plus, Search, X } from 'lucide-react'
-import { categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
+import { categories, offer, stores, type Product, type Store } from '@/lib/catalog'
 
 export function ProductImage({ product }: { product: Product }) {
   const index = product.tile % 40
@@ -9,10 +9,12 @@ export function ProductImage({ product }: { product: Product }) {
 }
 
 export function Price({ product }: { product: Product }) {
+  const { formatPrice } = stores[product.market]
   return <span className="price">{formatPrice(product.price)}{product.original && <del>{formatPrice(product.original)}</del>}</span>
 }
 
 type Props = {
+  store: Store
   query: string
   category: string
   deals: boolean
@@ -24,12 +26,11 @@ type Props = {
 
 const normalise = (s: string) => s.toLowerCase().normalize('NFD').replace(/[’'\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ')
 
-export function ProductBrowser({ query, category, deals, basket, onSearch, onSelect, onAdd }: Props) {
+export function ProductBrowser({ store, query, category, deals, basket, onSearch, onSelect, onAdd }: Props) {
   const terms = normalise(query).trim().split(' ')
-  const visible = products.filter(product => {
+  const visible = store.products.filter(product => {
     if (deals && !product.original) return false
-    const text = [product.name, product.category, product.unit, product.id, product.source.split('/')[1].split(/-\d/)[0]].join(' ')
-    const words = normalise(text)
+    const words = normalise([product.name, product.category, product.unit, product.keywords].join(' '))
     return (deals || terms.every(term => words.includes(term))) &&
       (category === 'All products' || category === product.category)
   })
@@ -48,7 +49,7 @@ export function ProductBrowser({ query, category, deals, basket, onSearch, onSel
       <div className="filters">{categories.map(option =>
           <button key={option} aria-pressed={category === option} onClick={() => onSearch(query, option)}>{option}</button>
         )}</div>
-      <div className="catalogue-note">{visible.length} {deals ? 'offer' : 'product'}{visible.length !== 1 && 's'} · BigBasket price snapshot, 18 Dec 2026. Local prices may vary.</div>
+      <div className="catalogue-note">{visible.length} {deals ? 'offer' : 'product'}{visible.length !== 1 && 's'} · {store.sourceNote}. Local prices may vary.</div>
       <ul className="product-list">
         {visible.map(product => (
           <li key={product.id}>

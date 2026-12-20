@@ -1,6 +1,6 @@
 import { ArrowRight, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import type { Bill } from '@/lib/cart'
-import { formatPrice, products } from '@/lib/catalog'
+import { stores } from '@/lib/catalog'
 import { ProductImage } from './product-browser'
 
 type BasketDrawerProps = {
@@ -14,6 +14,7 @@ type BasketDrawerProps = {
 
 export function BasketDrawer({ review, atCounter, onClose, bill, onCheckout, onQuantity }: BasketDrawerProps) {
   const { basket, total, savings } = bill
+  const { formatPrice, products, sourceNote } = stores[bill.market]
   const items = products.filter(product => basket[product.id] > 0)
   return <>
     {items.length ? <ul className="product-list">
@@ -41,7 +42,7 @@ export function BasketDrawer({ review, atCounter, onClose, bill, onCheckout, onQ
       {review && savings > 0 && <p>Before offers <strong>{formatPrice(total + savings)}</strong></p>}
       {savings > 0 && <p>You save <strong>{formatPrice(savings)}</strong></p>}
       <p className="total">Total <strong>{formatPrice(total)}</strong></p>
-      {review && <small>Demo checkout. Prices reflect BigBasket listings on 18 Dec 2026 and may vary locally. No money will be charged.</small>}
+      {review && <small>Demo checkout. {sourceNote}. Local prices may vary. No money will be charged.</small>}
       {onCheckout && items.length > 0 && !review
         ? <button className="primary" onClick={onCheckout}>Checkout <ArrowRight size={19} /></button>
         : <button className="primary" onClick={onClose}>{atCounter && items.length ? 'Choose payment' : atCounter ? 'Back to counter' : 'Keep shopping'} <ArrowRight size={19} /></button>}

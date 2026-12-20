@@ -11,7 +11,7 @@ test('tapping the first of two identical items removes that unit only, once', ()
   assert.deepEqual(next.units, [{ id: 'milk', key: 1 }, { id: 'apples', key: 2 }])
   assert.equal(removeUnit(next, 0), next)
   assert.equal(changeQuantity(next, 'apples').units.at(-1).key, 3)
-  assert.deepEqual(billFor(next.units), { basket: { milk: 1, apples: 1 }, count: 2, total: 20500, savings: 4375 })
+  assert.deepEqual(billFor(next.units), { market: 'in', basket: { milk: 1, apples: 1 }, count: 2, total: 20500, savings: 4375 })
   assert.equal(billFor(cart.units).total, 33000) // Undo keeps the original snapshot.
   assert.equal(billFor(removeUnit(removeUnit(next, 2), 1).units).total, 0)
 })
@@ -37,10 +37,10 @@ test('the register and bill retain paise through quantity changes and emptying',
   cart = changeQuantity(cart, 'maaza', 2)
   cart = changeQuantity(cart, 'tata-tea', 0)
   assert.deepEqual(billFor(cart.units), {
-    basket: { apples: 1, maaza: 2, dahi: 1, sprite: 1 }, count: 5, total: 41442, savings: 6333,
+    market: 'in', basket: { apples: 1, maaza: 2, dahi: 1, sprite: 1 }, count: 5, total: 41442, savings: 6333,
   })
   for (const id of Object.keys(billFor(cart.units).basket)) cart = changeQuantity(cart, id, 0)
-  assert.deepEqual(billFor(cart.units), { basket: {}, count: 0, total: 0, savings: 0 })
+  assert.deepEqual(billFor(cart.units), { market: 'in', basket: {}, count: 0, total: 0, savings: 0 })
 })
 
 test('packed items count toward the full bill and quantities stay within bounds', () => {

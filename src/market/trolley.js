@@ -1,8 +1,10 @@
-import { byId } from '../lib/catalog'
+import { stores } from '../lib/catalog'
 import { parts } from './materials.js'
 import { flyToSlot } from './flight.js'
 
-export function makeTrolley(T, m) {
+export function makeTrolley(T, m, store = stores.in) {
+  const { byId } = store
+  const my = store.market === 'my'
   const group = new T.Group()
   const { rod, add, finish } = parts(T, group)
   // A small procedural environment for the chrome wire. The bands reflect
@@ -91,7 +93,7 @@ export function makeTrolley(T, m) {
   const stem = m.paint(0x512c11)
   const leaf = m.paint(0x3b801e)
   const skins = Object.fromEntries(Object.entries({
-    guava: 0x9dba46, pomegranate: 0x9c2133, papaya: 0xffb13a, grapes: 0x523367, kiwi: 0x966336,
+    guava: 0x9dba46, pomegranate: my ? 0xeb4472 : 0x9c2133, papaya: my ? 0xc6d655 : 0xffb13a, grapes: 0x523367, kiwi: 0x966336,
     onion: 0xc67289, tomato: 0xe43c21, potato: 0xcc9b57, capsicum: 0x63972a, cucumber: 0x377838,
     bhindi: 0x649029, carrot: 0xff731f, garlic: 0xeedac7, cauliflower: 0xfff5ca,
   }).map(([id, color]) => [id, m.paint(color, { vertexColors: true, roughness: .52 })]))
@@ -167,7 +169,7 @@ export function makeTrolley(T, m) {
           piece(round, skin, [r * Math.cos(angle), (i - 8) * .008, r * Math.sin(angle)], [.028, .027, .028])
         }
       } else {
-        const height = id === 'papaya' ? .102 : id === 'tomato' ? .062 : .078
+        const height = id === 'papaya' && !my ? .102 : id === 'tomato' ? .062 : .078
         piece(round, skin, [0, 0, 0], [.07, height, .064]).rotation.z = .24
         if (['guava', 'tomato', 'capsicum'].includes(id)) {
           piece(round, leaf, [-.01, height, 0], [.03, .01, .015]).rotation.z = -.2

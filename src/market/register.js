@@ -1,4 +1,3 @@
-import { formatPrice } from '../lib/catalog'
 import { parts } from './materials.js'
 
 // Counter coordinates are local, with +Z pointing toward the shopper.
@@ -20,21 +19,29 @@ function laneSign(m, logo) {
   ctx.fill()
   ctx.fillStyle = '#fffdf6'
   ctx.beginPath()
-  ctx.roundRect(6, 6, 804, 256, [22, 0, 0, 22])
+  ctx.roundRect(6, 6, logo ? 804 : 1170, 256, [22, 0, 0, 22])
   ctx.fill()
-  ctx.drawImage(logo, 70, 69, 677, 130)
+  if (logo) ctx.drawImage(logo, 70, 69, 677, 130)
+  else {
+    ctx.fillStyle = ctx.strokeStyle = '#0a432e'
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.lineWidth = 14
+    ctx.stroke(new Path2D('M72 114 H210 M84 114 L100 181 H182 L198 114 M104 114 L128 75 M178 114 L154 75 M125 136 L127 158 M157 136 L155 158'))
+    ctx.font = '800 116px Manrope, Arial, sans-serif'
+    ctx.fillText('Kaunter Ekspres', 259, 171, 844)
+  }
   ctx.textBaseline = 'middle'
   ctx.font = 'bold 94px "DM Sans", Arial, sans-serif'
-  ctx.fillText('Counter', 874, 141, 365)
+  if (logo) ctx.fillText('Counter', 874, 141, 365)
   ctx.fillStyle = '#dcff86'
   ctx.font = 'bold 120px Manrope, Arial, sans-serif'
-  ctx.fillText('01', 1270, 138)
+  ctx.fillText('01', logo ? 1270 : 1250, 138)
   const material = m.display(ctx.canvas)
   material.alphaTest = .5
   return material
 }
 
-function drawBill(ctx, { count, total, savings }, receipt, method, qr) {
+function drawBill(ctx, { count, total, savings }, receipt, method, qr, { formatPrice, qrMethod }) {
   const width = ctx.canvas.width
   ctx.fillStyle = '#fffcf1'
   ctx.fillRect(0, 0, width, 640)
@@ -62,12 +69,12 @@ function drawBill(ctx, { count, total, savings }, receipt, method, qr) {
     ctx.stroke(new Path2D('M269 233 L285 249 L311 219'))
     ctx.font = 'bold 57px "DM Sans", Arial, sans-serif'
     ctx.fillText('Payment successful', 633, 237)
-  } else if (method === 'UPI') {
+  } else if (method === qrMethod) {
     // The sample artwork from MonBill's guide has no payment payload.
     ctx.drawImage(qr, 60, 177, 292, 292)
     ctx.fillStyle = '#506954'
     ctx.font = 'bold 46px "DM Sans", Arial, sans-serif'
-    ctx.fillText('UPI  ·  DEMO QR', 751, 232)
+    ctx.fillText(qrMethod === 'UPI' ? 'UPI  ·  DEMO QR' : 'DuitNow QR  ·  DEMO', 751, 232)
   } else {
     ctx.fillStyle = '#506954'
     ctx.font = 'bold 43px "DM Sans", Arial, sans-serif'
@@ -75,7 +82,7 @@ function drawBill(ctx, { count, total, savings }, receipt, method, qr) {
   }
   ctx.fillStyle = '#0b3d2a'
   ctx.font = '800 185px Manrope, Arial, sans-serif'
-  const showQR = !receipt && method === 'UPI'
+  const showQR = !receipt && method === qrMethod
   ctx.fillText(formatPrice(total), showQR ? 751 : width / 2, 378, showQR ? 674 : width - 110)
   ctx.fillStyle = '#d5dfcf'
   ctx.fillRect(64, 500, width - 128, 3)
@@ -85,7 +92,8 @@ function drawBill(ctx, { count, total, savings }, receipt, method, qr) {
   ctx.fillText(receipt ? receipt.method + '  ·  Demo payment' : summary, width / 2, 566)
 }
 
-export function makeRegister(T, world, m, logo, qr) {
+export function makeRegister(T, world, m, logo, qr, store) {
+  const { formatPrice } = store
   const station = new T.Group()
   station.position.set(counter.x, 0, counter.z)
   station.rotation.y = Math.PI
@@ -164,7 +172,11 @@ export function makeRegister(T, world, m, logo, qr) {
     paper.fillRect(0, 0, 320, 560)
     paper.fillStyle = '#244031'
     paper.textAlign = 'center'
-    paper.drawImage(logo, 49, 31, 222, 43)
+    if (logo) paper.drawImage(logo, 49, 31, 222, 43)
+    else {
+      paper.font = 'bold 32px Arial, sans-serif'
+      paper.fillText('Terima kasih!', 160, 64)
+    }
     paper.font = 'bold 24px Arial, sans-serif'
     paper.fillText('SuperMarket · 01', 160, 118)
     paper.font = '21px monospace'
@@ -240,7 +252,7 @@ export function makeRegister(T, world, m, logo, qr) {
   let feed = 0
   let printing = false
   function update(bill, receipt, method) {
-    drawBill(ctx, receipt ?? bill, receipt, method, qr)
+    drawBill(ctx, receipt ?? bill, receipt, method, qr, store)
     screen.map.needsUpdate = true
     const card = (receipt?.method ?? method) === 'Card'
     terminal.fillStyle = card ? '#dcff86' : '#142421'

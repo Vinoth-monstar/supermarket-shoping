@@ -1,3 +1,7 @@
+import { malaysia, malayKeywords } from './malaysia.ts'
+
+export type Market = 'in' | 'my'
+
 // BigBasket India listing snapshot, 18 Dec 2026. Prices are integer paise.
 // The final field identifies the source listing under www.bigbasket.com/pd/.
 // Row order is also the tile order in the two 8 × 5 grocery atlases.
@@ -108,17 +112,48 @@ const listings: Record<string, Listing[]> = {
 export const categories = ['All products', ...Object.keys(listings)]
 export const products = Object.entries(listings).flatMap(([category, rows]) =>
   rows.map(([id, name, unit, price, original, source]) => ({ id, name, category, unit, price, original, source }))
-).map((item, tile) => ({ ...item, tile }))
+).map((item, tile) => ({
+  ...item, tile, market: 'in' as Market,
+  keywords: item.id + ' ' + item.source.split('/')[1].split(/-\d/)[0],
+}))
 export type Product = typeof products[number]
 export const byId = Object.fromEntries(products.map(item => [item.id, item]))
+
+const ringgit = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function formatRinggit(sen: number) {
+  return 'RM' + ringgit.format(sen / 100)
+}
 
 export function formatPrice(paise: number) {
   return '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0 })
 }
 
+// The scene shares positions across countries, never price or product data.
+const malaysianProducts: Product[] = products.map(({ id, tile, category }) => {
+  const [name, unit, price, original, source] = malaysia[id]
+  const keywords = malayKeywords[id] ?? ''
+  return { id, tile, category, name, unit, price, original, source, keywords, market: 'my' }
+})
+
+export const stores = {
+  in: {
+    market: 'in', name: 'India', flag: '🇮🇳', currency: 'INR', qrMethod: 'UPI',
+    counter: 'MonBill Counter 01', receiptTitle: 'MonBill POS demo · Counter 01',
+    sourceNote: 'BigBasket price snapshot, 18 Dec 2026', products, byId, formatPrice,
+  },
+  my: {
+    market: 'my', name: 'Malaysia', flag: '🇲🇾', currency: 'MYR', qrMethod: 'DuitNow QR',
+    counter: 'Kaunter Ekspres 01', receiptTitle: 'Malaysia · Kaunter Ekspres 01',
+    sourceNote: 'Sunshine Online price snapshot, 20 Dec 2026',
+    products: malaysianProducts, byId: Object.fromEntries(malaysianProducts.map(item => [item.id, item])),
+    formatPrice: formatRinggit,
+  },
+} as const
+export type Store = typeof stores[Market]
+
 export function offer(item: Product) {
   if (!item.original) return ''
   const saving = item.original - item.price
   const percent = Math.floor(saving * 100 / item.original)
-  return (percent >= 5 ? percent + '%' : formatPrice(saving)) + ' off'
+  return (percent >= 5 ? percent + '%' : stores[item.market].formatPrice(saving)) + ' off'
 }

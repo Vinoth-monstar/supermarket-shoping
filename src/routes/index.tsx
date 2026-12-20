@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
+import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { billFor, changeQuantity, emptyCart, removeUnit, type Cart, type Unit } from '@/lib/cart'
 import { DigitalReceipt } from '@/components/digital-receipt'
@@ -8,14 +8,14 @@ import { PaymentCard } from '@/components/payment-card'
 import monstarx from '@/brand/monstarx.svg'
 import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Receipt } from '@/lib/receipt'
 import { BasketDrawer } from '@/components/basket-drawer'
-import { byId, categories, formatPrice, offer, products, type Product } from '@/lib/catalog'
-import atlas0 from '@/market/textures/groceries0.txt?raw'
-import atlas1 from '@/market/textures/groceries1.txt?raw'
+import { categories, offer, stores, type Product, type Market } from '@/lib/catalog'
+import { groceryImages } from '@/market/groceries'
 import type { MarketView } from '@/market/scene'
 
 const defaults = { q: '', category: 'All products' }
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
+    market: search.market === 'my' ? 'my' as const : 'in' as const,
     q: typeof search.q === 'string' ? search.q.slice(0, 100) : '',
     category: typeof search.category === 'string' && categories.includes(search.category) ? search.category : defaults.category,
   }),
@@ -23,13 +23,23 @@ export const Route = createFileRoute('/')({
   component: ShopPage,
 })
 
-const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'MonBill · Your bill', receipt: 'Digital receipt' }
+const titles = { search: 'Find groceries', deals: 'Store deals', cart: 'Your trolley', aisles: 'Aisles', checkout: 'Your bill', receipt: 'Digital receipt' }
 const departments = [
   ['apples', Apple], ['tomato', Carrot], ['milk', Milk], ['maaza', CupSoda], ['tata-tea', Coffee],
   ['atta', Wheat], ['haldi', Soup], ['lays', Cookie], ['maggi', CookingPot], ['wheat-bread', Croissant],
 ] as const
 
 function ShopPage() {
+  const { market } = Route.useSearch()
+  const india = useState(emptyCart)
+  const malaysia = useState(emptyCart)
+  // Changing store resets the 3D scene and checkout, keeping each trolley intact.
+  return <Shop key={market} market={market} cartState={market === 'my' ? malaysia : india} />
+}
+
+function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatch<SetStateAction<Cart>>] }) {
+  const store = stores[market]
+  const { byId, products, formatPrice, counter } = store
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const tooltip = useRef<HTMLDivElement>(null)
@@ -41,7 +51,7 @@ function ShopPage() {
   const [panel, setPanel] = useState<keyof typeof titles | null>(search.q || search.category !== defaults.category ? 'search' : null)
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
-  const [cart, setCart] = useState(emptyCart)
+  const [cart, setCart] = cartState
   const [shelfNotice, setShelfNotice] = useState<{ message: string } | null>(null)
   const [removal, setRemoval] = useState<{ unit: Unit, before: Cart, after: Cart } | null>(null)
   const [showTapHint, setShowTapHint] = useState(false)
@@ -51,7 +61,7 @@ function ShopPage() {
   const [pending, setPending] = useState<Receipt | null>(null)
   const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null)
   const paid = stage === 'success' ? lastReceipt : null
-  const bill = useMemo(() => billFor(cart.units), [cart])
+  const bill = useMemo(() => billFor(cart.units, market), [cart, market])
   const { basket, count, total } = bill
   const product = products.find(item => item.id === selected)
   const neighbours = product ? products.filter(p => p.category === product.category) : []
@@ -110,8 +120,8 @@ function ShopPage() {
   }, [showTapHint])
 
   useEffect(() => {
-    setLastReceipt(readReceipt())
-  }, [])
+    setLastReceipt(readReceipt(market))
+  }, [market])
 
   useEffect(() => {
     if (!pending) return
@@ -126,23 +136,26 @@ function ShopPage() {
       setPending(null)
     }, 950)
     return () => window.clearTimeout(timer)
-  }, [pending])
+  }, [pending, setCart])
 
   useEffect(() => {
     let cancelled = false
     const el = canvas.current!
-    const store = el.closest('main')!
-    store.style.setProperty('--packs0', 'url(' + atlas0 + ')')
-    store.style.setProperty('--packs1', 'url(' + atlas1 + ')')
+    const main = el.closest('main')!
     function fail() {
       if (cancelled) return
       setStatus('fallback')
       setStage(stage => stage === 'walking' ? 'billing' : stage)
     }
-    import('@/market/scene').then(({ startMarket }) => startMarket(el, tooltip.current!, addFromShelf, () => {
-      setAtEntry(false)
-      setSelected(null)
-    }, fail, removeFromTrolley)).then(instance => {
+    Promise.all([import('@/market/scene'), groceryImages(market)]).then(([{ startMarket }, images]) => {
+      if (cancelled) return
+      images.forEach((image, i) => main.style.setProperty('--packs' + i, 'url(' + image + ')'))
+      return startMarket(el, tooltip.current!, addFromShelf, () => {
+        setAtEntry(false)
+        setSelected(null)
+      }, fail, removeFromTrolley, store, images)
+    }).then(instance => {
+      if (!instance) return
       if (cancelled) return instance.dispose()
       view.current = instance
       setStatus('ready')
@@ -155,7 +168,7 @@ function ShopPage() {
       view.current?.dispose()
       view.current = null
     }
-  }, [retry])
+  }, [retry, market, store])
 
   useEffect(() => {
     const element = dialog.current!
@@ -208,7 +221,7 @@ function ShopPage() {
   }, [stage, panel, method, pending, paid])
 
   function closePanel() {
-    if (panel === 'search' || panel === 'deals') void navigate({ search: defaults, replace: true })
+    if (panel === 'search' || panel === 'deals') void navigate({ search: { ...defaults, market }, replace: true })
     setPanel(null)
   }
   function visit(id: string) {
@@ -237,6 +250,15 @@ function ShopPage() {
       <a className="builder-credit" href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">
         Built with <img src={monstarx} alt="MonstarX" width="89" height="24" />
       </a>
+      <label className="store-selector">
+        <span aria-hidden="true">{store.flag}</span><b>{store.name}</b><ChevronDown size={15} />
+        <select aria-label="Store country" value={market}
+          onChange={event => void navigate({ search: { ...defaults, market: event.target.value as Market } })}>
+          {Object.values(stores).map(country =>
+            <option key={country.market} value={country.market}>{country.flag} {country.name} · {country.currency}</option>
+          )}
+        </select>
+      </label>
       {paid ? <button className="cart paid-header" onClick={() => setPanel('receipt')}>
         <ReceiptText /> Digital receipt
       </button> : <>
@@ -251,7 +273,7 @@ function ShopPage() {
     </header>
 
     <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : 'MonBill 3D express billing counter 01'} />
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {canUndo && <div className="trolley-message">
         <span role="status">Removed 1 × {byId[removal.unit.id].name}</span>
@@ -296,10 +318,10 @@ function ShopPage() {
         {paid ? <button className="aisles floating return" onClick={() => visit('entrance')}><ShoppingBasket /><span>Shop again</span></button>
           : <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /><span>Back to aisle</span></button>}
         {stage === 'walking' ? <>
-          <div className="walk-status" role="status">Heading to MonBill Counter 01…</div>
+          <div className="walk-status" role="status">Heading to {counter}…</div>
           <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
         </> : <>
-          {!paid && <output className="sr-only" aria-live="polite">MonBill Counter 01. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
+          {!paid && <output className="sr-only" aria-live="polite">{counter}. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
           {paid || count ? <PaymentCard bill={bill} method={method} processing={!!pending} paid={paid}
             onChoose={setMethod} onPay={pay} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
             : !canUndo && <div className="walk-status" role="status">Your trolley is empty.</div>}
@@ -310,7 +332,7 @@ function ShopPage() {
     <dialog className={panel === 'receipt' ? 'receipt-dialog' : undefined} ref={dialog} aria-labelledby="panel-title" onCancel={event => { event.preventDefault(); closePanel() }}
       onClick={e => { if (e.target === e.currentTarget) closePanel() }}>
       {panel && <div className="drawer">
-        <header><h2 id="panel-title">{titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
+        <header><h2 id="panel-title">{panel === 'checkout' && market === 'in' ? 'MonBill · Your bill' : titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
         {panel === 'receipt' && lastReceipt && <DigitalReceipt receipt={lastReceipt} />}
         {panel === 'cart' && lastReceipt && <button className="previous-receipt" onClick={() => {
           dialog.current?.scrollTo(0, 0)
@@ -329,8 +351,8 @@ function ShopPage() {
           bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}
           onCheckout={stage === 'shopping' && status !== 'loading' ? checkout : undefined}
           onQuantity={updateQuantity} />}
-        {(panel === 'search' || panel === 'deals') && <ProductBrowser query={search.q} category={search.category} deals={panel === 'deals'} basket={basket}
-          onSearch={(q, category) => void navigate({ search: { q, category }, replace: true })}
+        {(panel === 'search' || panel === 'deals') && <ProductBrowser store={store} query={search.q} category={search.category} deals={panel === 'deals'} basket={basket}
+          onSearch={(q, category) => void navigate({ search: { q, category, market }, replace: true })}
           onSelect={choose} onAdd={add} />}
       </div>}
     </dialog>

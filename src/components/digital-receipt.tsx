@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Download, Printer, ShoppingBasket } from 'lucide-react'
-import { formatPrice } from '@/lib/catalog'
+import { stores } from '@/lib/catalog'
 import { downloadReceipt, methodName, receiptDate, type Receipt } from '@/lib/receipt'
 
 export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
+  const { formatPrice, receiptTitle } = stores[receipt.market]
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   async function save() {
@@ -21,7 +22,7 @@ export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
   return <>
     <article className="receipt-paper">
       <div className="receipt-brand"><ShoppingBasket strokeWidth={2.5} /> SuperMarket</div>
-      <div className="receipt-subtitle">MonBill POS demo · Counter 01</div>
+      <div className="receipt-subtitle">{receiptTitle}</div>
       <div className="receipt-meta">
         <p><span>Receipt</span><strong>{receipt.id}</strong></p>
         <p><span>Date</span><time dateTime={new Date(receipt.created).toISOString()}>{receiptDate(receipt)}</time></p>
@@ -41,7 +42,7 @@ export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
       </div>
       <div className="receipt-notice"><strong>Payment successful · Preview only</strong><br />No money was charged. No order was placed.</div>
       <div className="receipt-credits">
-        <a href="https://monbill.biz/" target="_blank" rel="noopener noreferrer">Explore MonBill</a>
+        {receipt.market === 'in' && <a href="https://monbill.biz/" target="_blank" rel="noopener noreferrer">Explore MonBill</a>}
         <a href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">Build a store with MonstarX</a>
       </div>
     </article>

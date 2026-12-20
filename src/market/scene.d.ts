@@ -1,4 +1,5 @@
 import type { PaymentMethod, Receipt } from '../lib/receipt'
+import type { Store } from '../lib/catalog'
 import type { Bill, Unit } from '../lib/cart'
 
 export interface MarketView {
@@ -18,4 +19,6 @@ export function startMarket(
   onActivity: () => void,
   onFailure: () => void,
   onRemove: (unit: Unit) => boolean,
+  store: Store,
+  atlases: string[],
 ): Promise<MarketView>

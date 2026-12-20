@@ -1,4 +1,4 @@
-import { byId, formatPrice, offer } from '../lib/catalog'
+import { offer } from '../lib/catalog'
 
 // Physical shelf order, top to bottom, left to right from the aisle.
 // Each row spans the entire bay, with either one or two products.
@@ -18,7 +18,8 @@ export const rails = [2.396, 1.838, 1.36, .878, .34]
 
 // Key only the white background connected to the edge of a pack shot.
 // Whites inside a milk carton or a brand mark stay opaque.
-export function packTexture(image, tile) {
+export function packTexture(image, tile, store) {
+  const india = store.market === 'in'
   const canvas = document.createElement('canvas')
   const size = canvas.width = canvas.height = 192
   const ctx = canvas.getContext('2d')
@@ -35,7 +36,7 @@ export function packTexture(image, tile) {
     }
   }
   // Some catalogue images include a separate unit callout or a coloured backdrop.
-  const bounds = {
+  const bounds = india && {
     25: [17, 16, 175, 176], 29: [8, 19, 184, 139], 31: [15, 10, 124, 181],
     32: [39, 4, 107, 188], 35: [70, 5, 123, 164], 56: [34, 20, 158, 172],
     57: [27, 4, 164, 188], 59: [34, 20, 158, 172], 65: [30, 0, 142, 166],
@@ -46,7 +47,7 @@ export function packTexture(image, tile) {
     for (let i = 0; i < size * size; i++) {
       const x = i % size, y = Math.floor(i / size)
       if (x < 3 || y < 3 || x >= size - 3 || y >= size - 3) data[i * 4 + 3] = 0
-      if (tile === byId.sprite.tile) {
+      if (india && tile === store.byId.sprite.tile) {
         const radius = y < 23 ? 8 : y < 54 ? 8 + (y - 23) * .53 : 24
         if (Math.abs(x - 96) > radius) data[i * 4 + 3] = 0
       }
@@ -76,7 +77,8 @@ export function packTexture(image, tile) {
   return canvas
 }
 
-export function fillCase(rows, packs, chilled, z, target) {
+export function fillCase(rows, packs, chilled, z, target, store) {
+  const { byId, formatPrice } = store
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   const scale = 600
@@ -125,19 +127,22 @@ export function fillCase(rows, packs, chilled, z, target) {
       ctx.fillStyle = chilled ? '#d1d4d4' : '#bf9769'
       ctx.fillRect(col * width, bottom, width, 39)
       const deal = offer(item)
-      const ticket = deal ? 214 : 122
+      const priceWidth = store.market === 'my' ? 152 : 122
+      const dealWidth = deal.startsWith('RM') ? 133 : 92
+      const ticket = priceWidth + (deal ? dealWidth : 0)
+      const left = mid - ticket / 2
       ctx.fillStyle = '#fff9e7'
-      ctx.fillRect(mid - ticket / 2, bottom - 24, ticket, 52)
+      ctx.fillRect(left, bottom - 24, ticket, 52)
       ctx.fillStyle = '#173523'
       ctx.textAlign = 'center'
       ctx.font = 'bold 29px Arial'
-      ctx.fillText(formatPrice(item.price), mid - ticket / 2 + 61, bottom + 12, 109)
+      ctx.fillText(formatPrice(item.price), left + priceWidth / 2, bottom + 12, priceWidth - 13)
       if (deal) {
         ctx.fillStyle = '#d84913'
-        ctx.fillRect(mid + 15, bottom - 24, 92, 52)
+        ctx.fillRect(left + priceWidth, bottom - 24, dealWidth, 52)
         ctx.fillStyle = 'white'
         ctx.font = 'bold 21px Arial'
-        ctx.fillText(deal, mid + 61, bottom + 10, 82)
+        ctx.fillText(deal, left + priceWidth + dealWidth / 2, bottom + 10, dealWidth - 10)
       }
       target(id, 2.216, (top + base) / 2, z + mid / scale - .84, width / scale, top - base, -Math.PI / 2)
     })

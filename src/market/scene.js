@@ -2,7 +2,6 @@ import { createMaterials, loadAtlases, loadImage } from './materials.js'
 import monbillLogo from '../brand/monbill.svg'
 import demoQR from '../brand/sample-qr.svg'
 import { buildStore, createFloor } from './architecture.js'
-import { byId, formatPrice } from '../lib/catalog'
 import { createTargets, viewpoint } from './targets.js'
 import { makeRegister, tillView } from './register.js'
 import { makeTrolley } from './trolley.js'
@@ -11,15 +10,16 @@ import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFailure, onRemove) {
+export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases) {
+  const { byId, formatPrice } = store
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
   const [T, images, logo, qr] = await Promise.all([
-    import('./three-r180/three.module.min.js'), loadAtlases(), loadImage(monbillLogo), loadImage(demoQR),
+    import('./three-r180/three.module.min.js'), loadAtlases(atlases), store.market === 'in' ? loadImage(monbillLogo) : null, loadImage(demoQR),
   ])
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.autoClear = false
-  const m = createMaterials(T, images, renderer.capabilities.getMaxAnisotropy())
+  const m = createMaterials(T, images, renderer.capabilities.getMaxAnisotropy(), store)
   const scene = new T.Scene()
   const world = new T.Group()
   scene.add(world)
@@ -28,7 +28,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   const camera = new T.PerspectiveCamera(61, 1, .045, 42)
   const cartCamera = new T.PerspectiveCamera(56, 1, .05, 5)
   const cartScene = new T.Scene()
-  const trolley = makeTrolley(T, m)
+  const trolley = makeTrolley(T, m, store)
   const launches = new Map()
   const origins = new WeakMap()
   const returns = new Map()
@@ -41,8 +41,8 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   scene.add(light, fill, ambient)
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
   const targets = createTargets(T)
-  buildStore(T, world, m, targets.register)
-  const register = makeRegister(T, world, m, logo, qr)
+  buildStore(T, world, m, targets.register, store)
+  const register = makeRegister(T, world, m, logo, qr, store)
   const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
     color: 0xfff9eb, depthTest: false, transparent: true,
   }))

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CreditCard, LoaderCircle, Nfc, ReceiptText, ScanLine } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CreditCard, LoaderCircle, Nfc, QrCode, ReceiptText, ShoppingBasket, ScanLine } from 'lucide-react'
 import monbill from '@/brand/monbill.svg'
 import type { Bill } from '@/lib/cart'
-import { byId, formatPrice } from '@/lib/catalog'
+import { stores } from '@/lib/catalog'
 import { methodName, type PaymentMethod, type Receipt } from '@/lib/receipt'
 
 function UpiMark() {
@@ -25,6 +25,7 @@ type Props = {
 }
 
 function CounterBill({ bill, onReview }: Pick<Props, 'bill' | 'onReview'>) {
+  const { byId, formatPrice } = stores[bill.market]
   const lines = Object.entries(bill.basket)
   return <div className="counter-bill">
     <button className="review-link" onClick={onReview}>
@@ -47,21 +48,25 @@ export function PaymentCard({ bill, method, processing, paid, onChoose, onReview
     title.current?.focus({ preventScroll: true })
   }, [method, paid])
 
-  const paymentTitle = method === 'UPI' ? 'UPI payment' : method === 'Card' ? 'Card payment' : 'Payment method'
+  const { formatPrice, qrMethod } = stores[bill.market]
+  const malaysia = bill.market === 'my'
+  const qrMark = malaysia ? <QrCode className="duitnow-mark" size={30} /> : <UpiMark />
+  const paymentTitle = method ? method + ' payment' : 'Payment method'
   return <section aria-labelledby="payment-heading" className={'payment-card' + (paid ? ' complete' : '')}>
     <div className="counter-brand">
-      <img src={monbill} alt="MonBill" width="130" height="25" />
+      {malaysia ? <strong className="express-title"><ShoppingBasket size={23} /> Kaunter Ekspres</strong>
+        : <img src={monbill} alt="MonBill" width="130" height="25" />}
       <span className="demo-flag">Demo</span>
     </div>
     {paid ? <>
       <div className="success-seal"><Check strokeWidth={3} /></div>
       <h2 id="payment-heading" tabIndex={-1} ref={title}>Payment successful</h2>
       <p className="payment-result">{formatPrice(paid.total)} · {methodName(paid.method)}</p>
-      <p className="preview-copy">Demo complete. No money was charged.</p>
+      <p className="preview-copy">{malaysia ? 'Terima kasih!' : 'Demo complete.'} No money was charged.</p>
       <button className="primary" onClick={onReceipt}><ReceiptText size={19} /> View receipt</button>
-      <a className="explore-pos" href="https://monbill.biz/#checkout-demo" target="_blank" rel="noopener noreferrer">
+      {!malaysia && <a className="explore-pos" href="https://monbill.biz/#checkout-demo" target="_blank" rel="noopener noreferrer">
         Explore MonBill POS <ArrowUpRight size={16} />
-      </a>
+      </a>}
     </> : <>
       {!method && <CounterBill bill={bill} onReview={onReview} />}
       <div className="payment-heading">
@@ -70,9 +75,9 @@ export function PaymentCard({ bill, method, processing, paid, onChoose, onReview
       </div>
       {!method ? <>
         <div className="payment-choices">
-          <button aria-label="Pay with UPI" onClick={() => onChoose('UPI')}>
-            <span className="payment-logo"><UpiMark /></span>
-            <span>UPI<small>Preview the UPI QR</small></span><ChevronRight />
+          <button aria-label={'Pay with ' + qrMethod} onClick={() => onChoose(qrMethod)}>
+            <span className="payment-logo">{qrMark}</span>
+            <span>{qrMethod}<small>{malaysia ? 'Preview the QR code' : 'Preview the UPI QR'}</small></span><ChevronRight />
           </button>
           <button aria-label="Pay by debit or credit card" onClick={() => onChoose('Card')}>
             <span className="payment-logo"><CreditCard size={30} /></span>
@@ -81,10 +86,10 @@ export function PaymentCard({ bill, method, processing, paid, onChoose, onReview
         </div>
         <p className="preview-copy">No money will be charged.</p>
       </> : <>
-        {method === 'UPI' ? <div className="upi-request">
+        {method === qrMethod ? <div className="upi-request">
           <div className="request-icon"><ScanLine size={25} /></div>
           <div><strong>SuperMarket</strong><small>Demo only · No scan needed</small></div>
-          <UpiMark />
+          {qrMark}
         </div> : <div className="demo-card" aria-label="Demo contactless card ending in 4242">
           <div><strong>Demo card</strong><Nfc size={22} /></div>
           <div><i className="card-chip" /><span>•••• 4242</span></div>
@@ -92,7 +97,7 @@ export function PaymentCard({ bill, method, processing, paid, onChoose, onReview
         <p className="preview-copy">No money will be charged.</p>
         <button className="primary" disabled={processing} onClick={onPay}>
           {processing ? <><LoaderCircle className="pay-spin" size={20} /> Processing…</>
-            : <>{method === 'UPI' ? 'Confirm demo payment' : 'Tap card to pay'} {formatPrice(bill.total)}</>}
+            : <>{method === qrMethod ? 'Confirm demo payment' : 'Tap card to pay'} {formatPrice(bill.total)}</>}
         </button>
       </>}
     </>}
