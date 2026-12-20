@@ -4,12 +4,15 @@ import type { Bill, Unit } from '../lib/cart'
 import type { StoreAudio } from './audio'
 
 export interface MarketView {
+  enter: (onArrival: () => void) => void
+  leave: (onArrival: () => void) => void
+  resetEntrance: () => void
   go: (id: string) => void
   clearSelection: () => void
   updateCart: (units: Unit[], bill: Bill, receipt: Receipt | null, method: PaymentMethod | null, added?: Unit) => void
   checkout: (onArrival: () => void) => void
   skipWalk: () => void
-  resumeShopping: () => void
+  resumeShopping: (onArrival: () => void) => void
   pause: (value: boolean) => void
   dispose: () => void
 }
@@ -24,4 +27,6 @@ export function startMarket(
   store: Store,
   atlases: string[],
   audio: StoreAudio,
+  atDoor: boolean,
+  onTake: () => void,
 ): Promise<MarketView>

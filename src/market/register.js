@@ -1,9 +1,7 @@
 import { parts } from './materials.js'
 import { feedDuration, printDelay } from './soundbank.ts'
 
-// Counter coordinates are local, with +Z pointing toward the shopper.
-export const counter = { x: .41, z: 10.15 }
-export const tillView = { x: counter.x, z: 7.68, yaw: Math.PI, pitch: -.044 }
+import { counter } from './journey.js'
 
 function canvas2D(w, h) {
   const canvas = document.createElement('canvas')
@@ -109,26 +107,13 @@ export function makeRegister(T, world, m, logo, qr, store) {
   const led = new T.MeshBasicMaterial({ color: 0x60f8a2 })
   const beam = new T.MeshBasicMaterial({ color: 0xee4035 })
 
-  // Continue the aisle's timber canopy into a glazed, plant-lined checkout bay.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      panel(m.foliage, side * 4.55, 1.99, -1.18 + i * 1.98, 2.02, 4, -side * Math.PI / 2)
-      box(m.oakTrim, side * 4.49, 2, -.2 + i * 1.98, .17, 4, .092)
-    }
-    box(m.oak, side * 4.52, 1.04, .8, .18, .11, 6.2)
-    box(m.oak, side * 4.52, 2.98, .8, .18, .11, 6.2)
-  }
-  for (let i = -3; i <= 3; i++) {
-    panel(m.foliage, i * 1.62, 2, -1.78, 1.64, 4)
-    box(m.green, i * 1.62 + .8, 2, -1.72, .072, 4, .12)
-  }
-  for (const y of [.84, 2.8]) box(m.oakTrim, 0, y, -1.69, 9.3, .083, .15)
-  box(m.oakTrim, 0, 1.97, -1.59, 3.52, 4, .22)
-  for (let i = -18; i <= 18; i++) box(m.oak, i * .094, 1.97, -1.44, .071, 4, .103)
+  // The stand sits beside the entry lane. Keep the sides open to the doors.
+  box(m.oakTrim, 0, 1.97, -1.59, 4.88, 4, .22)
+  for (let i = -24; i <= 24; i++) box(m.oak, i * .098, 1.97, -1.44, .072, 4, .103)
   for (const side of [-1, 1]) {
     box(brass, side * 1.765, 1.92, -1.432, .047, 4, .091)
-    box(m.green, side * 2.81, .55, -1.39, 2.1, 1.1, .72)
-    for (let i = 0; i < 4; i++) panel(m.icons[8], side * (2.05 + i * .52), 1.39, -1.04, 1.05, 1.28, side * .2, .13 * (i - 2))
+    box(m.green, side * 2.09, .55, -1.39, .62, 1.1, .72)
+    panel(m.icons[8], side * 2.07, 1.52, -1.04, 1, 1.7, side * .2)
   }
 
   // Green enamel pendant shades, brass fittings and hanging lane marker.

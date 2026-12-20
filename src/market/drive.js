@@ -1,6 +1,8 @@
 // The limits include clearance for the basket at the fruit island, the
 // refrigerated cases and both ends of the walkable aisle. Distances in metres.
-export const aisle = { left: -.71, right: 1.48, front: -6.79, back: 5.78 }
+export const produceShift = -.96
+export const caseShift = 1.16
+export const aisle = { left: -.71 + produceShift, right: 1.48 + caseShift, front: -6.79, back: 6.38 }
 export const wheelRadius = .052
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 const approach = (now, goal, amount) => now + clamp(goal - now, -amount, amount)

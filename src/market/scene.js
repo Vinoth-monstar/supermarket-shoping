@@ -3,17 +3,18 @@ import monbillLogo from '../brand/monbill.svg'
 import demoQR from '../brand/sample-qr.svg'
 import { buildStore, createFloor } from './architecture.js'
 import { createTargets, viewpoint } from './targets.js'
-import { makeRegister, tillView } from './register.js'
+import { makeRegister } from './register.js'
+import { buildForecourt } from './forecourt.js'
+import { entrance, shopfront, walkPose, tillView, ease, nearYaw } from './journey.js'
 import { productLabel } from '../lib/catalog'
 import { aisle, createDrive, createRide } from './drive.js'
 import { bindHandle } from './handle.js'
 import { makeTrolley } from './trolley.js'
 import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 
-const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases, audio) {
+export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases, audio, atDoor, onTake) {
   const { byId, formatPrice } = store
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
@@ -70,6 +71,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   const targets = createTargets(T)
   buildStore(T, world, m, targets.register, store)
   const register = makeRegister(T, world, m, logo, qr, store)
+  const forecourt = buildForecourt(T, world, m, store)
   const pointer = new T.Mesh(new T.RingGeometry(.039, .054, 36), new T.MeshBasicMaterial({
     color: 0xfff9eb, depthTest: false, transparent: true,
   }))
@@ -96,7 +98,11 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   const floor = createFloor(T, m.stone, reflection.texture)
   scene.add(floor)
 
-  const pose = { ...entrance }
+  let location = atDoor ? 'door' : 'shop'
+  const pose = { ...(atDoor ? shopfront : entrance) }
+  let pickup = atDoor ? 0 : 1
+  let entryProgress = pickup
+  let departure = 0
   const keys = new Set()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let paused = false
@@ -126,7 +132,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     renderer.setSize(Math.round(width * scale), Math.round(height * scale), false)
     reflection.setSize(Math.round(width * .38), Math.round(height * .38))
     camera.aspect = cartCamera.aspect = aspect
-    camera.fov = clamp(62 + (1.53 - aspect) * 20, 56, 84)
+    camera.fov = clamp(64 + (1.53 - aspect) * 20, 58, 84)
     if (aspect < .42) camera.fov = Math.max(camera.fov, 360 / Math.PI * Math.atan(.374 / aspect))
     camera.updateProjectionMatrix()
     cartCamera.updateProjectionMatrix()
@@ -138,54 +144,78 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     invalidate()
   }
 
-  const smooth = t => t * t * (3 - 2 * t)
   function faceNear(yaw) {
-    return yaw + Math.round((pose.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI
+    return nearYaw(pose.yaw, yaw)
   }
 
-  function checkout(onArrival) {
-    if (previousAisle) return
+  function travel(leg, duration, onArrival, start = pose) {
     stop()
     highlight(null)
-    previousAisle = { ...(destination || pose) }
     destination = null
-    const distance = Math.hypot(tillView.x - pose.x, tillView.z - pose.z)
-    walk = {
-      start: { ...pose }, end: { ...tillView, yaw: faceNear(tillView.yaw) },
-      elapsed: 0, duration: 1.46 + distance * .117, onArrival,
-    }
+    walk = { leg, start: { ...start }, duration, elapsed: 0, onArrival }
     canvas.style.cursor = 'default'
     invalidate()
   }
-
+  function enter(onArrival) {
+    if (location !== 'door' || walk) return
+    travel('enter', 3.85, () => {
+      location = 'shop'
+      canvas.style.cursor = 'grab'
+      onArrival()
+    })
+  }
+  function checkout(onArrival) {
+    if (location !== 'shop' || previousAisle) return
+    previousAisle = { ...pose }
+    travel('checkout', 2.64 + Math.abs(tillView.z - pose.z) * .105, onArrival)
+  }
+  function leave(onArrival) {
+    if (!previousAisle || walk) return
+    previousAisle = null
+    location = 'leaving'
+    travel('exit', 3.72, () => {
+      location = 'outside'
+      onArrival()
+    })
+  }
+  function resetEntrance() {
+    stop()
+    walk = previousAisle = destination = null
+    location = 'door'
+    pickup = entryProgress = departure = 0
+    Object.assign(pose, shopfront)
+    lastYaw = pose.yaw
+    dirty = true
+    highlight(null)
+  }
   function advanceWalk(dt) {
-    // Finish the turn before rolling up to the display. A long trip spends
-    // proportionally more time travelling along the straight aisle.
-    const { start, end, duration, onArrival } = walk
     walk.elapsed += dt
-    const t = reducedMotion.matches ? 1 : Math.min(1, walk.elapsed / duration)
-    const turn = smooth(Math.min(1, walk.elapsed / .82))
-    const travel = smooth(clamp((walk.elapsed - .32) / (duration - .32), 0, 1))
-    pose.yaw = start.yaw + (end.yaw - start.yaw) * turn
-    pose.pitch = start.pitch + (end.pitch - start.pitch) * turn
-    pose.x = start.x + (end.x - start.x) * smooth(Math.min(1, travel * 2))
-    pose.z = start.z + (end.z - start.z) * travel
+    const t = reducedMotion.matches ? 1 : Math.min(1, walk.elapsed / walk.duration)
+    const { leg, start, onArrival } = walk
+    if (leg === 'enter') {
+      entryProgress = t
+      pickup = ease(t, .055, .277)
+    }
+    if (leg === 'exit') departure = t
+    if (leg === 'back') {
+      Object.assign(pose, walkPose('checkout', (1-t) * walk.from, start))
+    } else Object.assign(pose, walkPose(leg, t, start))
     dirty = true
     if (t === 1) {
-      Object.assign(pose, end)
       walk = null
       onArrival()
     }
   }
 
-  function resumeShopping() {
-    if (!previousAisle) return
-    destination = { ...previousAisle, yaw: faceNear(previousAisle.yaw) }
+  function resumeShopping(onArrival) {
+    if (!previousAisle) return onArrival()
+    const from = walk ? Math.min(1, walk.elapsed / walk.duration) : 1
+    travel('back', Math.max(.25, 1.78 * from), () => {
+      canvas.style.cursor = 'grab'
+      onArrival()
+    }, previousAisle)
+    walk.from = from
     previousAisle = null
-    walk = null
-    canvas.style.cursor = 'grab'
-    dirty = true
-    invalidate()
   }
 
   function move(dt) {
@@ -205,7 +235,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
         Object.assign(pose, destination)
         destination = null
       }
-    } else if (!previousAisle && (grip.active() || keys.size || driver.moving)) {
+    } else if (location === 'shop' && !previousAisle && (grip.active() || keys.size || driver.moving)) {
       const pushing = grip.active()
       const drive = Number(pushing || held('KeyW', 'ArrowUp')) - held('KeyS', 'ArrowDown')
       const strafe = held('KeyD') - held('KeyA')
@@ -250,6 +280,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
       camera.setViewOffset(w, h, dx * framing, dy * framing, w, h)
       cartCamera.setViewOffset(w, h, dx * framing, 0, w, h)
     }
+    forecourt.update(pose.z, pickup, location === 'leaving' || location === 'outside', entryProgress)
     const printing = register.tick(dt, reducedMotion.matches)
     const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9, ride)
     for (const [unit, flight] of returns) {
@@ -265,7 +296,12 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     }
     camera.position.set(pose.x, 1.453 + ride.bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
-    trolley.move(ride, baseHeight)
+    // The wire basket falls below the lens before the first-person
+    // trolley comes into view. Never show both at the same time.
+    const carrying = ease(entryProgress, .277, .35) * (1 - ease(departure, .79, .96))
+    trolley.carryBags(departure)
+    trolley.group.visible = carrying > 0
+    trolley.move(ride, baseHeight - (1 - carrying) * .285)
     if (dirty) {
       const showing = pointer.visible
       pointer.visible = false
@@ -285,14 +321,20 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     renderer.render(scene, camera)
     renderer.clearDepth()
     renderer.render(cartScene, cartCamera)
-    if (!previousAisle) trolley.alignHandle(handle, cartCamera, canvas.clientWidth, canvas.clientHeight)
+    if (location === 'shop' && !previousAisle) trolley.alignHandle(handle, cartCamera, canvas.clientWidth, canvas.clientHeight)
     if (returns.size || printing || framingTarget !== framing || settling ||
       (!paused && (walk || destination || driver.moving || ride.settling))) invalidate()
   }
 
   function go(id) {
+    if (location !== 'shop') return
     stop()
-    resumeShopping()
+    if (walk || previousAisle) {
+      if (previousAisle) Object.assign(pose, previousAisle)
+      else if (walk.leg === 'back') Object.assign(pose, walk.start)
+      walk = previousAisle = null
+      canvas.style.cursor = 'grab'
+    }
     const surface = targets.find(id)
     const next = surface ? viewpoint(surface) : { ...entrance }
     highlight(surface)
@@ -346,8 +388,22 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     invalidate()
   }
 
+  function overTrolleys(event) {
+    aim(event, camera)
+    // Accept the empty space between wire rods as part of the cart.
+    const bounds = new T.Box3().setFromObject(forecourt.model)
+    if (raycaster.ray.intersectsBox(bounds)) return true
+    return raycaster.ray.intersectsBox(bounds.setFromObject(forecourt.rack))
+  }
   function down(event) {
     if (event.button || !event.isPrimary || paused || walk || grip.active()) return
+    if (location !== 'shop') {
+      if (location === 'door' && overTrolleys(event)) {
+        canvas.setPointerCapture(event.pointerId)
+        gesture = { pickup: true, x: event.clientX, y: event.clientY }
+      }
+      return
+    }
     driver.stop()
     const { unit, surface, blocked } = pick(event)
     if (previousAisle && !unit) return
@@ -360,6 +416,10 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   }
   function drag(event) {
     if (!event.isPrimary || paused || walk || grip.active()) return
+    if (location !== 'shop') {
+      canvas.style.cursor = location === 'door' && overTrolleys(event) ? 'pointer' : 'default'
+      return
+    }
     if (!gesture) {
       const { unit, surface } = pick(event)
       canvas.style.cursor = unit || surface ? 'pointer' : previousAisle ? 'default' : 'grab'
@@ -390,6 +450,12 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   }
   function up(event) {
     if (!gesture || !event.isPrimary) return
+    if (gesture.pickup) {
+      const tap = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 12
+      gesture = null
+      if (tap && !paused && !walk && location === 'door' && overTrolleys(event)) onTake()
+      return
+    }
     const { unit, surface, blocked, moved, x, y, threshold } = gesture
     gesture = null
     canvas.style.cursor = previousAisle ? 'default' : 'grab'
@@ -412,7 +478,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     }
   }
   function scroll(event) {
-    if (paused || previousAisle || event.ctrlKey) return
+    if (location !== 'shop' || paused || previousAisle || walk || event.ctrlKey) return
     event.preventDefault()
     if (grip.active()) return
     driver.stop()
@@ -428,7 +494,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   }
   function keyDown(event) {
     if (event.code === 'Escape' && grip.active()) return stop()
-    if (paused || previousAisle || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,select,[contenteditable]')) return
+    if (location !== 'shop' || paused || previousAisle || walk || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,select,[contenteditable]')) return
     if (!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) return
     event.preventDefault()
     if (keys.has(event.code) || event.repeat) return
@@ -450,7 +516,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   const controller = new AbortController()
   const options = { signal: controller.signal }
   const grip = bindHandle(handle, canvas, () => {
-    if (paused || previousAisle || walk || gesture || disposed) return false
+    if (location !== 'shop' || paused || previousAisle || walk || gesture || disposed) return false
     destination = null
     activity()
     driver.start(pose.yaw)
@@ -473,7 +539,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   observer.observe(canvas)
   resize()
   return {
-    go,
+    go, enter, leave, resetEntrance,
     clearSelection: () => highlight(null),
     checkout,
     resumeShopping,
@@ -493,6 +559,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
           returns.delete(unit)
         }
       }
+      trolley.pack(receipt)
       const onLand = added ? () => audio.land(byId[added.id]) : undefined
       const dropping = trolley.setGoods(units, reducedMotion.matches, launches, added, onLand)
       if (dropping) audio.pick()

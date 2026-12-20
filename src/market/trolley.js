@@ -177,6 +177,63 @@ export function makeTrolley(T, m, store = stores.in) {
   }
 
   const placed = new Map()
+  // Keep the receipt separate from the editable cart. Only the paid
+  // basket's own products are visible above the rim on the way out.
+  const bags = new T.Group()
+  bags.visible = false
+  group.add(bags)
+  let receiptId
+  function pack(receipt) {
+    if (receiptId === receipt?.id) return
+    receiptId = receipt?.id
+    if (!receipt) {
+      bags.visible = false
+      return
+    }
+    const goods = [...placed.values()].map(entry => entry.mesh.userData.unit.id)
+    const count = receipt.count > 3 ? 2 : 1
+    if (!bags.children.length) {
+      const kraft = m.paint(0xd9a364, { roughness: .94 })
+      const fold = m.paint(0xb77939)
+      const logo = m.sign('SuperMarket', 520, 132, 73, '#17432d', '#fffaea', 16)
+      for (let i = 0; i < 2; i++) {
+        const carrier = new T.Group()
+        const { box, panel, add, finish } = parts(T, carrier)
+        for (const side of [-1, 1]) {
+          box(kraft, 0, .097, side * .079, .228, .194, .005)
+          box(fold, side * .112, .097, 0, .005, .194, .158)
+          const path = new T.CatmullRomCurve3([[-.052,0],[-.044,.062],[0,.083],[.044,.062],[.052,0]]
+            .map(([x,y]) => new T.Vector3(x, .19 + y, side * .073)))
+          add(new T.TubeGeometry(path, 18, .004, 6, false), fold, [0,0,0], [1,1,1])
+        }
+        panel(logo, 0, .154, .082, .179, .044)
+        finish()
+        const groceries = new T.Group()
+        carrier.add(groceries)
+        carrier.userData.groceries = groceries
+        bags.add(carrier)
+      }
+    }
+    bags.children.forEach((carrier, i) => {
+      carrier.visible = i < count
+      const groceries = carrier.userData.groceries
+      groceries.clear()
+      if (!carrier.visible) return
+      carrier.position.set(count === 1 ? 0 : i ? .129 : -.129, -.405, -.987)
+      carrier.rotation.y = i ? -.09 : .06
+      goods.slice(i * 2, i * 2 + 2).forEach((id, j) => {
+        const item = makeItem(id)
+        item.scale.setScalar(.58)
+        item.rotation.z = j ? -.14 : .16
+        item.position.set(goods.length === 1 ? 0 : j ? .048 : -.048, .2, j ? .021 : -.029)
+        groceries.add(item)
+      })
+    })
+  }
+  function carryBags(progress) {
+    bags.visible = !!receiptId && progress > 0
+    bags.position.y = -.28 * (1 - Math.min(1, progress / .13)) ** 2
+  }
   const releasedSlots = new WeakMap()
   // Detach only the tapped unit. The scene continues animating its real mesh,
   // while the vacated slot and the rest of the trolley update immediately.
@@ -369,5 +426,5 @@ export function makeTrolley(T, m, store = stores.in) {
     button.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%,-50%) rotate(' + Math.atan2(dy, dx).toFixed(4) + 'rad)'
   }
 
-  return { group, setGoods, tick, move, alignHandle, hit, covers, release, reusable }
+  return { group, setGoods, pack, carryBags, tick, move, alignHandle, hit, covers, release, reusable }
 }

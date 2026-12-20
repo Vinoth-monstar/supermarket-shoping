@@ -1,3 +1,5 @@
+import { produceShift, caseShift } from './drive.js'
+
 // Shelf surfaces are registered alongside their visible geometry. A ray hits
 // the closest rectangle, including tilted fruit trays and freestanding offers.
 export function createTargets(T) {
@@ -32,9 +34,9 @@ export function createTargets(T) {
 
 export function viewpoint(surface) {
   const { x, y, z } = surface.center
-  const bakery = z < -8.3 && x > -3.9
-  const wall = x < -3.9
-  const px = bakery ? Math.max(-.65, Math.min(1.28, x)) : x > 0 ? -.18 : wall ? -.35 : .4
+  const bakery = z < -8.3 && x > -3.9 + produceShift
+  const wall = x < -3.9 + produceShift
+  const px = bakery ? Math.max(-.65, Math.min(1.28, x)) : x > 0 ? caseShift - .18 : produceShift + (wall ? -.35 : .4)
   const pz = bakery ? -5.98 : Math.max(-6.69, Math.min(5.65, z + (wall ? -.63 : x < 0 ? .65 : 0)))
   const island = x < 0 && !wall && !bakery
   const aim = bakery && y < 1 ? 1.23 : y

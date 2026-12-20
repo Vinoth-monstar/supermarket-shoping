@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, CreditCard, LoaderCircle, Nfc, QrCode, ReceiptText, ShoppingBasket, ScanLine } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CreditCard, LoaderCircle, Nfc, QrCode, ReceiptText, ShoppingBasket, ScanLine } from 'lucide-react'
 import monbill from '@/brand/monbill.svg'
 import type { Bill } from '@/lib/cart'
 import { stores } from '@/lib/catalog'
@@ -22,6 +22,7 @@ type Props = {
   onReview: () => void
   onPay: () => void
   onReceipt: () => void
+  onExit: () => void
 }
 
 function CounterBill({ bill, onReview }: Pick<Props, 'bill' | 'onReview'>) {
@@ -42,7 +43,7 @@ function CounterBill({ bill, onReview }: Pick<Props, 'bill' | 'onReview'>) {
   </div>
 }
 
-export function PaymentCard({ bill, method, processing, paid, onChoose, onReview, onPay, onReceipt }: Props) {
+export function PaymentCard({ bill, method, processing, paid, onChoose, onReview, onPay, onReceipt, onExit }: Props) {
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     title.current?.focus({ preventScroll: true })
@@ -63,7 +64,8 @@ export function PaymentCard({ bill, method, processing, paid, onChoose, onReview
       <h2 id="payment-heading" tabIndex={-1} ref={title}>Payment successful</h2>
       <p className="payment-result">{formatPrice(paid.total)} · {methodName(paid.method)}</p>
       <p className="preview-copy">{malaysia ? 'Terima kasih!' : 'Demo complete.'} No money was charged.</p>
-      <button className="primary" onClick={onReceipt}><ReceiptText size={19} /> View receipt</button>
+      <button className="primary" onClick={onExit}>Exit store <ArrowRight size={20} /></button>
+      <button className="receipt-link" onClick={onReceipt}><ReceiptText size={17} /> View receipt</button>
       {!malaysia && <a className="explore-pos" href="https://monbill.biz/#checkout-demo" target="_blank" rel="noopener noreferrer">
         Explore MonBill POS <ArrowUpRight size={16} />
       </a>}

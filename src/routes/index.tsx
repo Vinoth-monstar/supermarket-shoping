@@ -13,6 +13,7 @@ import { groceryImages } from '@/market/groceries'
 import { createStoreAudio } from '@/market/audio'
 import type { MarketView } from '@/market/scene'
 
+type Stage = 'entrance' | 'entering' | 'shopping' | 'walking' | 'returning' | 'billing' | 'success' | 'exiting' | 'outside'
 const defaults = { q: '', category: 'All products' }
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -61,12 +62,16 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   const [removal, setRemoval] = useState<{ unit: Unit, before: Cart, after: Cart } | null>(null)
   const [showTapHint, setShowTapHint] = useState(false)
   const hinted = useRef(false)
-  const [stage, setStage] = useState<'shopping' | 'walking' | 'billing' | 'success'>('shopping')
+  const [stage, setStage] = useState<Stage>(panel || cart.units.length ? 'shopping' : 'entrance')
   const previousStage = useRef(stage)
   const [method, setMethod] = useState<PaymentMethod | null>(null)
   const [pending, setPending] = useState<Receipt | null>(null)
   const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null)
-  const paid = stage === 'success' ? lastReceipt : null
+  const paid = stage === 'success' || stage === 'exiting' || stage === 'outside' ? lastReceipt : null
+  const atDoor = stage === 'entrance' || stage === 'entering'
+  const crossing = stage === 'entering' || stage === 'exiting' || stage === 'returning'
+  const atDoorOnMount = useEffectEvent(() => atDoor)
+  const takeFromScene = useEffectEvent(() => takeTrolley())
   const bill = useMemo(() => billFor(cart.units, market), [cart, market])
   const { basket, count, total } = bill
   const product = products.find(item => item.id === selected)
@@ -161,7 +166,12 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       if (cancelled) return
       audio.roll(0)
       setStatus('fallback')
-      setStage(stage => stage === 'walking' ? 'billing' : stage)
+      setStage(stage => {
+        if (stage === 'walking') return 'billing'
+        if (stage === 'exiting') return 'outside'
+        if (stage === 'entrance' || stage === 'entering' || stage === 'returning') return 'shopping'
+        return stage
+      })
     }
     Promise.all([import('@/market/scene'), groceryImages(market)]).then(([{ startMarket }, images]) => {
       if (cancelled) return
@@ -169,7 +179,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       return startMarket(el, handle.current!, tooltip.current!, addFromShelf, () => {
         setAtEntry(false)
         setSelected(null)
-      }, fail, removeFromTrolley, store, images, audio)
+      }, fail, removeFromTrolley, store, images, audio, atDoorOnMount(), takeFromScene)
     }).then(instance => {
       if (!instance) return
       if (cancelled) return instance.dispose()
@@ -216,6 +226,26 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   function add(id: string) {
     updateQuantity(id)
   }
+  function takeTrolley() {
+    if (!view.current || stage !== 'entrance' || status !== 'ready') return
+    setStage('entering')
+    setSelected('apples')
+    setAtEntry(true)
+    view.current.enter(() => setStage('shopping'))
+  }
+  function exitStore() {
+    if (stage !== 'success') return
+    if (!view.current || status !== 'ready') return setStage('outside')
+    setStage('exiting')
+    view.current.leave(() => setStage('outside'))
+  }
+  function restart() {
+    if (status !== 'ready' || !view.current) return visit('entrance')
+    closePanel()
+    setMethod(null)
+    setStage('entrance')
+    view.current.resetEntrance()
+  }
   function checkout() {
     if (!count) return setPanel('cart')
     closePanel()
@@ -230,12 +260,15 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   }
   function resume() {
     setMethod(null)
-    view.current?.resumeShopping()
-    setStage('shopping')
-    canvas.current?.focus({ preventScroll: true })
+    if (!view.current || status !== 'ready') return setStage('shopping')
+    setStage('returning')
+    view.current.resumeShopping(() => {
+      setStage('shopping')
+      canvas.current?.focus({ preventScroll: true })
+    })
   }
   useEffect(() => {
-    if (stage === 'shopping' || panel || pending || paid) return
+    if ((stage !== 'walking' && stage !== 'billing') || panel || pending) return
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (method) setMethod(null)
@@ -250,7 +283,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
     setPanel(null)
   }
   function visit(id: string) {
-    if (pending) return
+    if (pending || crossing) return
     closePanel()
     setMethod(null)
     setStage('shopping')
@@ -268,8 +301,13 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   }
 
   return <main className="store">
-    <header className="topbar" inert={!!pending}>
-      <button className="brand" aria-label="SuperMarket entrance" onClick={() => visit('entrance')}>
+    <header className={'topbar' + (atDoor || stage === 'outside' || crossing ? ' doorbar' : '')} inert={!!pending}>
+      <button className="brand" aria-label="SuperMarket entrance" disabled={crossing} onClick={() => {
+        if (stage === 'outside') restart()
+        else if (stage === 'success') exitStore()
+        else if (stage === 'entrance') takeTrolley()
+        else visit('entrance')
+      }}>
         <ShoppingBasket strokeWidth={2.4} /><span>SuperMarket</span>
       </button>
       <a className="builder-credit" href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">
@@ -288,7 +326,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
           )}
         </select>
       </label>
-      {paid ? <button className="cart paid-header" onClick={() => setPanel('receipt')}>
+      {atDoor || stage === 'returning' ? null : paid ? <button className="cart paid-header" onClick={() => setPanel('receipt')}>
         <ReceiptText /> Digital receipt
       </button> : <>
       <button className="search-trigger" aria-label="Search groceries" onClick={() => setPanel('search')}>
@@ -301,8 +339,8 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       </>}
     </header>
 
-    <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Hold the trolley handle and drag sideways to steer. Drag elsewhere to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
+    <section className={'viewport' + (stage === 'billing' || stage === 'success' ? ' at-register' : '')} aria-label="Interactive supermarket">
+      <canvas ref={canvas} key={retry} tabIndex={atDoor || paid ? -1 : 0} aria-label={atDoor ? 'SuperMarket entrance. Take a trolley to enter.' : stage === 'exiting' || stage === 'outside' ? 'SuperMarket exit' : stage === 'shopping' ? '3D supermarket. Hold the trolley handle and drag sideways to steer. Drag elsewhere to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
       <button ref={handle} className="trolley-grip" type="button" hidden={stage !== 'shopping' || status !== 'ready'}
         aria-label="Hold to push" aria-pressed="false" aria-describedby="push-instructions">
         <span className="grip-guide" aria-hidden="true">
@@ -351,19 +389,29 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
           <button aria-label={'Increase ' + product.name} disabled={quantity >= 99} onClick={() => add(product.id)}><Plus size={20} /></button>
         </div> : <button className="primary" onClick={() => add(product.id)}>{product.packSize ? 'Add 1 pack' : 'Add to trolley'} <Plus size={21} /></button>}
       </article>}
-      {stage === 'shopping' ? <>
+      {stage === 'entrance' ? status === 'ready' && <button className="journey-action" onClick={takeTrolley}>
+        <ShoppingCart /> Take a trolley <ArrowRight strokeWidth={2.6} />
+      </button> : crossing ? <>
+        <div className="walk-status" role="status">{stage === 'entering' ? 'Entering the store…' : stage === 'returning' ? 'Returning to the aisle…' : 'Leaving the store…'}</div>
+        <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
+      </> : stage === 'outside' ? <div className="departure">
+        <div role="status">
+          <strong>Shopping complete</strong>
+          {paid && <span>{paid.count} {paid.count === 1 ? 'item' : 'items'} · {formatPrice(paid.total)}</span>}
+        </div>
+        <button className="journey-action" onClick={restart}><ShoppingBasket /> Shop again <ArrowRight /></button>
+      </div> : stage === 'shopping' ? <>
         <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
         <button className="checkout floating" disabled={status === 'loading'} onClick={checkout}>Checkout <ArrowRight strokeWidth={2.5} /></button>
       </> : <>
-        {paid ? <button className="aisles floating return" onClick={() => visit('entrance')}><ShoppingBasket /><span>Shop again</span></button>
-          : <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /><span>Back to aisle</span></button>}
+        {!paid && <button className="aisles floating return" disabled={!!pending} onClick={resume}><ArrowLeft /><span>Back to aisle</span></button>}
         {stage === 'walking' ? <>
           <div className="walk-status" role="status">Heading to {counter}…</div>
           <button className="checkout floating" onClick={() => view.current?.skipWalk()}>Skip walk <SkipForward /></button>
         </> : <>
           {!paid && <output className="sr-only" aria-live="polite">{counter}. {count} {count === 1 ? 'item' : 'items'}. Total {formatPrice(total)}. You save {formatPrice(bill.savings)}.</output>}
           {paid || count ? <PaymentCard bill={bill} method={method} processing={!!pending} paid={paid}
-            onChoose={setMethod} onPay={pay} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
+            onChoose={setMethod} onPay={pay} onExit={exitStore} onReview={() => setPanel('checkout')} onReceipt={() => setPanel('receipt')} />
             : !canUndo && <div className="walk-status" role="status">Your trolley is empty.</div>}
         </>}
       </>}

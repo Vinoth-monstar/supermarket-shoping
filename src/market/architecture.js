@@ -1,15 +1,31 @@
 import { stores, offer } from '../lib/catalog'
 import { cases, crates, greens, rails, fillCase } from './shelves.js'
 import { parts } from './materials.js'
+import { produceShift, caseShift } from './drive.js'
 
 const halfTurn = Math.PI
 const right = Math.PI / 2
 
-export function buildStore(T, world, m, target, store = stores.in) {
+export function buildStore(T, world, m, register, store = stores.in) {
   const { byId, formatPrice } = store
   const my = store.market === 'my'
   const malayBays = ['Susu', 'Tenusu', 'Minuman', 'Teh & kopi', 'Barang dapur', 'Rempah', 'Snek', 'Pantri']
-  const { box, panel, rod, addMatrix, finish } = parts(T, world)
+  // Keep each bank's mesh coordinates and ray targets on the same offset.
+  let { box, panel, rod, addMatrix, finish } = parts(T, world)
+  let shift = 0
+  function target(id, x, ...rest) { register(id, x + shift, ...rest) }
+  function bank(x) {
+    finish()
+    const group = new T.Group()
+    group.position.x = shift = x
+    world.add(group)
+    const batch = parts(T, group)
+    box = batch.box
+    panel = batch.panel
+    rod = batch.rod
+    addMatrix = batch.addMatrix
+    finish = batch.finish
+  }
   const cream = m.paint(0xffeed5)
   const ceiling = m.paint(0x967454)
   const shadow = m.paint(0x3f2f1b)
@@ -39,22 +55,24 @@ export function buildStore(T, world, m, target, store = stores.in) {
   }
 
   // The open strip between the fruit island and the chilled wall is the walkable area.
-  box(ceiling, 0, 3.96, 1, 10, .12, 23)
-  for (let i = -24; i < 25; i++) {
+  box(ceiling, 0, 3.96, 1.67, 15.4, .12, 23.34)
+  for (let i = -39; i < 40; i++) {
     const x = i * .195
-    box(m.oak, x, 3.8, 1, .114, .215, 22, undefined, new T.Color().setScalar(.63 + random() * .36))
+    box(m.oak, x, 3.8, 1.67, .114, .215, 23.34, undefined, new T.Color().setScalar(.63 + random() * .36))
     if (i % 6 === 1) {
-      box(m.light, x + .097, 3.73, 1, .064, .035, 22)
+      box(m.light, x + .097, 3.73, 1.67, .064, .035, 23.34)
     }
   }
-  for (let z = -9; z < 12; z += 2.95) {
-    box(m.oakTrim, 0, 3.66, z, 10, .09, .105)
-    for (const x of [-3, -.7, 1.65, 3.6]) {
+  for (let z = -9; z < 13; z += 2.95) {
+    box(m.oakTrim, 0, 3.66, z, 15.4, .09, .105)
+    for (const x of [-6, -3.8, -1.47, 1.1, 3.7, 6]) {
       rod(m.black, [x, 3.6, z], [x, 3.68, z], .091)
       rod(m.light, [x, 3.59, z], [x, 3.61, z], .075)
     }
   }
-  box(cream, 4.38, 1.92, -1, .16, 4, 20)
+  for (const side of [-1, 1]) box(cream, side * 7.6, 1.92, 1.85, .16, 4, 23.7)
+  box(cream, 4.53, 1.92, -1.43, .16, 4, 16.98)
+  bank(produceShift)
   box(m.green, -4.21, 1.15, -1.5, .14, 2.3, 17)
   for (let i = 0; i < greens.length; i++) {
     const z = 6.2 - i * 1.66
@@ -79,7 +97,8 @@ export function buildStore(T, world, m, target, store = stores.in) {
   }
 
   // A wood-clad bakery wall and a freestanding display at the end of the aisle.
-  box(m.oak, 0, 2, -9.88, 10, 4, .2)
+  bank(0)
+  box(m.oak, 0, 2, -9.88, 15.4, 4, .2)
   panel(m.bakery, .12, 1.87, -9.64, 4.24, 3.49)
   for (const [x, upper, lower] of [
     [-3.04, 'pav', 'burger'], [3.28, 'milk-bread', 'sweet-bun'],
@@ -122,6 +141,7 @@ export function buildStore(T, world, m, target, store = stores.in) {
   box(m.green, .14, 1.16, -8.69, .84, .22, .053)
 
   // Keep the fridge frames at the entrance. The dry shelves beyond are open.
+  bank(caseShift)
   for (let i = 0; i < cases.length; i++) {
     const z = 5.64 - 1.68 * i
     const [name, rows] = cases[i]
@@ -161,6 +181,7 @@ export function buildStore(T, world, m, target, store = stores.in) {
 
   // Sloping timber bays keep every row visible from the aisle. The pack
   // fronts and shelf tickets share the same fixed quantity and price.
+  bank(produceShift)
   const labels = my
     ? ['Fuji apples', 'Epal merah', 'Mangga', 'Oren', 'Pisang', 'Jambu batu', 'Buah naga', 'Limau bali', 'Anggur', 'Kiwi']
     : ['Shimla apples', 'Ambri apples', 'Mosambi', 'Oranges', 'Bananas', 'Guava', 'Anar', 'Papaya', 'Grapes', 'Kiwi']
@@ -201,8 +222,8 @@ export function buildStore(T, world, m, target, store = stores.in) {
       rod(m.black, [x + dx, y + height * .495, z + dz], [x + dx, 3.83, z + dz], .008)
     }
   }
-  hanging(m.sign(my ? '01   Buah segar' : '01   Fresh produce', 1152, 280, 112, '#123e2d', '#fff8e3'), -1.53, 2.65, 1.29, 2.11, .12)
-  hanging(m.sign(my ? '02   Tenusu' : '02   Dairy', 896, 216, 112, '#123e2d', '#fff8e3'), 1.38, 2.64, -.48, 1.53, -.24)
+  hanging(m.sign(my ? '01   Buah segar' : '01   Fresh produce', 1152, 280, 112, '#123e2d', '#fff8e3'), -.92, 2.75, .85, 2.38, .12)
+  hanging(m.sign(my ? '02   Tenusu' : '02   Dairy', 896, 216, 112, '#123e2d', '#fff8e3'), 3.07, 2.75, -.48, 1.84, -.24)
   for (const [id, z] of [['ambri', 3.22], ['grapes', -4.85]]) {
     const board = m.sign(offer(byId[id]).toUpperCase().replace(' ', '\n'), 460, 494, 174, '#f34a0c', '#fff6df', 40)
     target(id, -2.18, 1.97, z, .45, .48, .57)
@@ -210,6 +231,7 @@ export function buildStore(T, world, m, target, store = stores.in) {
     panel(board, -2.18, 1.97, z, .437, .467, .57)
     panel(board, -2.18, 1.97, z, .437, .467, .57 + halfTurn)
   }
+  bank(0)
   box(lamp, -.12, 3.53, -9.32, 4.23, .04, .045)
   finish()
 }
@@ -218,7 +240,7 @@ export function createFloor(T, stone, reflection) {
   // Project a low-resolution mirror of the store onto the stone, with a broad
   // blur for a honed finish. Draw only while the camera is moving.
   const material = new T.ShaderMaterial({
-    uniforms: { terrazzo: { value: stone }, reflected: { value: reflection } },
+    uniforms: { edges: { value: new T.Vector2(-1.26 + produceShift, 2.2 + caseShift) }, terrazzo: { value: stone }, reflected: { value: reflection } },
     vertexShader: `
       varying vec3 world;
       varying vec4 screen;
@@ -230,6 +252,7 @@ export function createFloor(T, stone, reflection) {
     fragmentShader: `
       varying vec3 world;
       varying vec4 screen;
+      uniform vec2 edges;
       uniform sampler2D terrazzo;
       uniform sampler2D reflected;
       void main() {
@@ -237,8 +260,8 @@ export function createFloor(T, stone, reflection) {
         vec3 base = texture2D(terrazzo, xz / 1.05).rgb;
         vec2 uv = .5 + screen.xy / screen.w * .5;
         vec3 sheen = texture2D(reflected, uv, 2.6).rgb;
-        float edge = min(xz.x + 1.26, 2.2 - xz.x);
-        float shade = .44 + .56 * smoothstep(-.08, .92, edge);
+        float edge = min(xz.x - edges.x, edges.y - xz.x);
+        float shade = mix(.44 + .56 * smoothstep(-.08, .92, edge), 1., smoothstep(5.6, 7.8, xz.y));
         float pane = fract((xz.y + .54 * xz.x) * .56);
         float sunlight = smoothstep(.05, .13, pane) * (1. - smoothstep(.88, .99, pane));
         sunlight *= smoothstep(-1.35, .22, xz.x) * smoothstep(-8., -4., xz.y);
@@ -248,8 +271,8 @@ export function createFloor(T, stone, reflection) {
         #include <colorspace_fragment>
       }`,
   })
-  const floor = new T.Mesh(new T.PlaneGeometry(9.4, 23), material)
+  const floor = new T.Mesh(new T.PlaneGeometry(20, 38), material)
   floor.rotation.x = -Math.PI / 2
-  floor.position.z = 1
+  floor.position.z = 8.7
   return floor
 }

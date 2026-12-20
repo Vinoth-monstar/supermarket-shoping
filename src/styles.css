@@ -251,3 +251,38 @@ dialog::backdrop { background: #10251552; backdrop-filter: blur(4px); }
 @media(prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
+
+/* Leave the shopfront unobstructed until the shopper has a trolley. */
+.doorbar .builder-credit { margin-right: auto; }
+.doorbar .store-selector:has(+ .paid-header) { margin-left: 0; }
+.doorbar .sound-toggle { margin-left: auto; }
+.doorbar .store-selector { margin-right: 0; }
+.journey-action {
+  background: #ffb51b; color: #17270e; font: 800 clamp(18px, 1.6vw, 26px) Manrope, sans-serif;
+  border-radius: 50px; letter-spacing: -.04em; padding: .78em 1.34em; gap: .64em;
+  box-shadow: 0 5px 24px #24170135, inset 0 2px 0 #fff6, inset 0 -3px 0 #a2631226;
+  white-space: nowrap; min-height: 50px;
+}
+.viewport > .journey-action, .departure {
+  position: absolute; bottom: max(5.2%, 20px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0;
+}
+.journey-action:hover { background: #ffc745; filter: none; }
+.journey-action svg { width: 1.18em; height: 1.18em; }
+.departure {
+  display: flex; align-items: center; gap: 32px; width: max-content; max-width: calc(100% - 28px);
+  border-radius: 24px; padding: 16px 16px 16px 26px; box-shadow: var(--shadow); background: var(--cream);
+}
+.departure strong { display: block; font: 800 clamp(19px, 1.7vw, 28px) Manrope, sans-serif; letter-spacing: -.05em; }
+.departure span { display: block; margin-top: 4px; font-size: 16px; color: #506254; }
+.payment-card .receipt-link { display: flex; width: 100%; min-height: 36px; color: var(--green); font-size: 15px; font-weight: 700; margin-top: 8px; }
+.payment-card.complete .explore-pos { margin-top: 5px; }
+@media (max-width: 650px) {
+  .departure { flex-direction: column; gap: 14px; text-align: center; padding: 16px 20px; }
+  .doorbar:not(:has(.paid-header)) .brand span { display: inline; }
+  .doorbar:not(:has(.paid-header)) .brand svg { width: 1.2em; height: 1.2em; }
+  .doorbar:not(:has(.paid-header)) .brand { font-size: clamp(17px, 5.1vw, 23px); }
+}
+@media (max-height: 485px) {
+  .journey-action { min-height: 40px; padding: .55em 1em; font-size: 16px; }
+  .departure { flex-direction: row; gap: 15px; padding: 10px 14px; }
+}
