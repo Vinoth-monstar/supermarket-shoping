@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
+import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUp, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { billFor, changeQuantity, emptyCart, removeUnit, type Cart, type Unit } from '@/lib/cart'
 import { DigitalReceipt } from '@/components/digital-receipt'
@@ -44,6 +44,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   const navigate = Route.useNavigate()
   const tooltip = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const handle = useRef<HTMLButtonElement>(null)
   const view = useRef<MarketView | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'fallback'>('loading')
@@ -150,7 +151,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
     Promise.all([import('@/market/scene'), groceryImages(market)]).then(([{ startMarket }, images]) => {
       if (cancelled) return
       images.forEach((image, i) => main.style.setProperty('--packs' + i, 'url(' + image + ')'))
-      return startMarket(el, tooltip.current!, addFromShelf, () => {
+      return startMarket(el, handle.current!, tooltip.current!, addFromShelf, () => {
         setAtEntry(false)
         setSelected(null)
       }, fail, removeFromTrolley, store, images)
@@ -273,7 +274,18 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
     </header>
 
     <section className={'viewport' + (stage === 'billing' || paid ? ' at-register' : '')} aria-label="Interactive supermarket">
-      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
+      <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Hold the trolley handle and drag sideways to steer. Drag elsewhere to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
+      <button ref={handle} className="trolley-grip" type="button" hidden={stage !== 'shopping' || status !== 'ready'}
+        aria-label="Hold to push" aria-pressed="false" aria-describedby="push-instructions">
+        <span className="grip-guide" aria-hidden="true">
+          <ChevronLeft className="turn-left" />
+          <span className="push-idle"><ChevronsUp />Hold to push</span>
+          <span className="push-active">Drag to steer</span>
+          <span className="push-blocked">Steer to turn</span>
+          <ChevronRight className="turn-right" />
+        </span>
+      </button>
+      <span className="sr-only" id="push-instructions">Hold the green handle and slide left or right to steer. Release to stop. With the handle focused, hold Space and steer with the arrow keys.</span>
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {canUndo && <div className="trolley-message">
         <span role="status">Removed 1 × {productLabel(byId[removal.unit.id])}</span>
@@ -345,7 +357,11 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
             )}
             <button onClick={() => visit('entrance')}><Navigation />Back to entrance<ChevronRight size={19} /></button>
           </div>
-          <p className="instructions">Tap a shelf product to add one to your trolley. Each fruit or vegetable tray is one fixed-price pack. Tap it in the trolley to send it back to its shelf. Drag to look around, tap the floor to walk, or use the arrow keys or WASD.</p>
+          <div className="instructions">
+            <p><strong>Hold the green handle</strong> to push. Slide left or right to steer and release to stop.</p>
+            <p>Swipe elsewhere to look around, or tap the floor to walk. Use the arrow keys or WASD on a keyboard.</p>
+            <p>Tap a product to add it. Tap it in the trolley to return it. Each fruit or vegetable tray is one fixed-price pack.</p>
+          </div>
         </>}
         {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
           bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}

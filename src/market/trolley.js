@@ -1,6 +1,40 @@
 import { stores } from '../lib/catalog'
 import { parts } from './materials.js'
+import { wheelRadius } from './drive.js'
 import { flyToSlot } from './flight.js'
+
+// Front casters sit below the basket. The steering fork and rolling tyre
+// rotate on separate axes, so turning in place doesn't spin the wheels.
+function makeCasters(T, m, group) {
+  const tyre = new T.CylinderGeometry(wheelRadius, wheelRadius, .031, 18).rotateZ(Math.PI / 2)
+  const hub = new T.CylinderGeometry(.031, .031, .034, 14).rotateZ(Math.PI / 2)
+  const spindle = new T.BoxGeometry(.037, .007, .049)
+  const fork = new T.BoxGeometry(.009, .075, .022)
+  const rubber = m.paint(0x283430, { roughness: .9 })
+  const casters = []
+  for (const side of [-1, 1]) {
+    const mount = new T.Group()
+    mount.position.set(side * .258, -.482, -1.087)
+    const wheel = new T.Group()
+    wheel.position.set(0, -.07, .014)
+    wheel.add(new T.Mesh(tyre, rubber), new T.Mesh(hub, m.steel), new T.Mesh(spindle, rubber))
+    for (const sign of [-1, 1]) {
+      const arm = new T.Mesh(fork, m.steel)
+      arm.position.set(sign * .025, -.036, .007)
+      arm.rotation.x = -.2
+      mount.add(arm)
+    }
+    mount.add(wheel)
+    group.add(mount)
+    casters.push({ mount, wheel })
+  }
+  return ride => {
+    for (const { mount, wheel } of casters) {
+      mount.rotation.y = ride.caster
+      wheel.rotation.x = ride.wheels
+    }
+  }
+}
 
 export function makeTrolley(T, m, store = stores.in) {
   const { byId } = store
@@ -73,6 +107,7 @@ export function makeTrolley(T, m, store = stores.in) {
   finish()
 
   const guards = group.children.filter(mesh => mesh.material === handle || mesh.material === trim)
+  const rollWheels = makeCasters(T, m, group)
   const contents = new T.Group()
   group.add(contents)
   // Stagger the rows and stack smaller packs across the top. Reserve the
@@ -255,7 +290,8 @@ export function makeTrolley(T, m, store = stores.in) {
     mostRecent = Math.max(mostRecent, units.at(-1)?.key ?? -1)
   }
 
-  function tick(dt, instant, portrait) {
+  function tick(dt, instant, portrait, ride) {
+    if (ride) rollWheels(ride)
     let animating = false
     for (const entry of placed.values()) {
       const { mesh, start, position, dropping, roll, size, flight } = entry
@@ -285,10 +321,45 @@ export function makeTrolley(T, m, store = stores.in) {
       mesh.rotation.z += turn * .25
       mesh.rotation.y = flight ? turn * .42 : dropping ? (1 - ease) * .74 : 0
       mesh.rotation.x = dropping ? Math.sin(Math.PI * u) * .4 : 0
+      if (ride && !instant && !entry.inFlight) {
+        // A little play in the load, with less travel for the lower row.
+        const play = entry.slot < 7 ? .72 : 1
+        mesh.rotation.x += ride.pitch * play
+        mesh.rotation.z -= ride.roll * 2.6 * play
+        mesh.position.x += ride.roll * .54 * play
+        mesh.position.z += ride.pitch * .14 * play
+      }
       mesh.scale.setScalar(entry.initialSize + (size - entry.initialSize) * ease)
       animating ||= t < 1
     }
     return animating
   }
-  return { group, setGoods, tick, hit, covers, release, reusable }
+  // Steer around the bar in the shopper's hands, not the camera origin.
+  const pivot = new T.Vector3()
+  const offset = new T.Vector3()
+  function move(ride, baseHeight) {
+    const scale = group.scale.x
+    group.rotation.set(ride.pitch * .1, ride.lean * Math.min(scale, 1), ride.roll + ride.sway * .42, 'YXZ')
+    pivot.set(0, -.305 * scale, -.682)
+    offset.copy(pivot).applyQuaternion(group.quaternion)
+    group.position.copy(pivot).sub(offset)
+    group.position.y += baseHeight + ride.bob * .28
+    group.position.x += ride.sway * .45 * scale
+  }
+
+  // Project the real handle ends onto the viewport for the touch target.
+  const left = new T.Vector3(), right = new T.Vector3()
+  function alignHandle(button, camera, width, height) {
+    left.set(-.37, -.305, -.682).applyMatrix4(group.matrixWorld).project(camera)
+    right.set(.37, -.305, -.682).applyMatrix4(group.matrixWorld).project(camera)
+    const dx = (right.x - left.x) * width / 2
+    const dy = (left.y - right.y) * height / 2
+    const x = (2 + left.x + right.x) * width / 4
+    const y = (2 - left.y - right.y) * height / 4
+    button.style.width = Math.round(Math.hypot(dx, dy)) + 'px'
+    button.style.height = Math.max(44, Math.round(dx * .078)) + 'px'
+    button.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) translate(-50%,-50%) rotate(' + Math.atan2(dy, dx).toFixed(4) + 'rad)'
+  }
+
+  return { group, setGoods, tick, move, alignHandle, hit, covers, release, reusable }
 }

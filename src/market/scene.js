@@ -5,13 +5,15 @@ import { buildStore, createFloor } from './architecture.js'
 import { createTargets, viewpoint } from './targets.js'
 import { makeRegister, tillView } from './register.js'
 import { productLabel } from '../lib/catalog'
+import { aisle, createDrive, createRide } from './drive.js'
+import { bindHandle } from './handle.js'
 import { makeTrolley } from './trolley.js'
 import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases) {
+export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases) {
   const { byId, formatPrice } = store
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
@@ -105,9 +107,10 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   let frame = 0
   let lastTime = 0
   let gesture = null
-  let bob = 0
-  let swing = 0
-  let walkCycle = 0
+  const driver = createDrive()
+  const { ride, step } = createRide()
+  let baseHeight = 0
+  let lastYaw = pose.yaw
   let dirty = true
   let disposed = false
 
@@ -130,7 +133,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     // Place the handle at the same viewport height in landscape and portrait.
     const size = clamp(aspect / 1.73, .43, 1.11)
     trolley.group.scale.set(size, size, 1)
-    trolley.group.position.y = -.302 * (1 - size) - (aspect < .9 ? -.034 : .013)
+    baseHeight = -.302 * (1 - size) - (aspect < .9 ? -.034 : .013)
     dirty = true
     invalidate()
   }
@@ -188,7 +191,6 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   function move(dt) {
     const oldX = pose.x
     const oldZ = pose.z
-    const oldYaw = pose.yaw
     const held = (...codes) => Number(codes.some(code => keys.has(code)))
     if (walk) {
       advanceWalk(dt)
@@ -203,29 +205,29 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
         Object.assign(pose, destination)
         destination = null
       }
-    } else if (keys.size) {
-      const drive = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown')
+    } else if (!previousAisle && (grip.active() || keys.size || driver.moving)) {
+      const pushing = grip.active()
+      const drive = Number(pushing || held('KeyW', 'ArrowUp')) - held('KeyS', 'ArrowDown')
       const strafe = held('KeyD') - held('KeyA')
-      pose.yaw += (held('ArrowLeft') - held('ArrowRight')) * dt * 1.58
-      const distance = dt * 2.66
-      pose.x += (strafe * Math.cos(pose.yaw) - drive * Math.sin(pose.yaw)) * distance
-      pose.z -= (drive * Math.cos(pose.yaw) + strafe * Math.sin(pose.yaw)) * distance
+      const steer = grip.steer + held('ArrowLeft') - held('ArrowRight') - (pushing ? strafe : 0)
+      const blocked = driver.advance(pose, dt, {
+        drive, strafe: pushing ? 0 : strafe, steer: clamp(steer, -1, 1),
+      }, reducedMotion.matches)
+      grip.blocked(blocked)
     }
-    if (!previousAisle && !destination) pose.z = clamp(pose.z, -6.79, 5.78)
-    pose.x = clamp(pose.x, -.71, 1.48)
-    const travel = Math.hypot(oldX - pose.x, oldZ - pose.z)
-    if (travel || pose.yaw !== oldYaw) dirty = true
-    if (walk && !reducedMotion.matches) swing = clamp((pose.yaw - oldYaw) * .21, -.043, .043)
-    if (travel && !reducedMotion.matches) {
-      walkCycle += travel * 4.2
-      bob = Math.sin(walkCycle) * .004
-    } else bob *= .82
-    swing *= .85
+    const dx = pose.x - oldX, dz = pose.z - oldZ
+    const travel = Math.hypot(dx, dz)
+    const turn = pose.yaw - lastYaw
+    const forward = -dx * Math.sin(pose.yaw) - dz * Math.cos(pose.yaw)
+    const lastBob = ride.bob
+    step(dt, travel, forward, turn, reducedMotion.matches)
+    if (travel || turn || ride.bob !== lastBob) dirty = true
+    lastYaw = pose.yaw
   }
 
   function draw(time) {
     frame = 0
-    const dt = Math.min(.05, (time - lastTime) * .001 || .016)
+    const dt = clamp((time - lastTime) * .001, .001, .05)
     lastTime = time
     if (!paused) move(dt)
     // Keep the register readable alongside the payment panel. Ease the
@@ -246,7 +248,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
       cartCamera.setViewOffset(w, h, dx * framing, 0, w, h)
     }
     const printing = register.tick(dt, reducedMotion.matches)
-    const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9)
+    const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9, ride)
     for (const [unit, flight] of returns) {
       flight.elapsed += dt
       if (reducedMotion.matches || flight.elapsed >= flight.duration) {
@@ -257,10 +259,9 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
         flyToShelf(flight, flight.elapsed / flight.duration)
       }
     }
-    camera.position.set(pose.x, 1.453 + bob, pose.z)
+    camera.position.set(pose.x, 1.453 + ride.bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
-    trolley.group.rotation.y = swing
-    trolley.group.rotation.z = bob
+    trolley.move(ride, baseHeight)
     if (dirty) {
       const showing = pointer.visible
       pointer.visible = false
@@ -280,10 +281,13 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     renderer.render(scene, camera)
     renderer.clearDepth()
     renderer.render(cartScene, cartCamera)
-    if (returns.size || printing || framingTarget !== framing || settling || (!paused && (walk || destination || keys.size || Math.abs(bob) + Math.abs(swing) > .0003))) invalidate()
+    if (!previousAisle) trolley.alignHandle(handle, cartCamera, canvas.clientWidth, canvas.clientHeight)
+    if (returns.size || printing || framingTarget !== framing || settling ||
+      (!paused && (walk || destination || driver.moving || ride.settling))) invalidate()
   }
 
   function go(id) {
+    stop()
     resumeShopping()
     const surface = targets.find(id)
     const next = surface ? viewpoint(surface) : { ...entrance }
@@ -339,7 +343,8 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   }
 
   function down(event) {
-    if (event.button || !event.isPrimary || paused || walk) return
+    if (event.button || !event.isPrimary || paused || walk || grip.active()) return
+    driver.stop()
     const { unit, surface, blocked } = pick(event)
     if (previousAisle && !unit) return
     tooltip.hidden = true
@@ -350,7 +355,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     if (!unit) destination = null
   }
   function drag(event) {
-    if (!event.isPrimary || paused || walk) return
+    if (!event.isPrimary || paused || walk || grip.active()) return
     if (!gesture) {
       const { unit, surface } = pick(event)
       canvas.style.cursor = unit || surface ? 'pointer' : previousAisle ? 'default' : 'grab'
@@ -374,7 +379,6 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     if (previousAisle) return
     canvas.style.cursor = 'grabbing'
     const yaw = gesture.yaw + dx * 2.25 / canvas.clientWidth
-    if (!reducedMotion.matches) swing = clamp((yaw - pose.yaw) * .6, -.035, .035)
     pose.yaw = yaw
     pose.pitch = clamp(gesture.pitch + dy * 1.46 / canvas.clientHeight, -.53, .42)
     dirty = true
@@ -399,28 +403,32 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     }
     activity()
     if (raycaster.ray.intersectPlane(ground, point)) {
-      destination = { ...pose, x: clamp(point.x, -.71, 1.48), z: clamp(point.z, -6.79, 5.78) }
+      destination = { ...pose, x: clamp(point.x, aisle.left, aisle.right), z: clamp(point.z, aisle.front, aisle.back) }
       invalidate()
     }
   }
   function scroll(event) {
     if (paused || previousAisle || event.ctrlKey) return
     event.preventDefault()
+    if (grip.active()) return
+    driver.stop()
     activity()
     const step = clamp(event.deltaY * .006, -1, 1)
     const base = destination || pose
     destination = {
       ...pose,
-      x: clamp(base.x - Math.sin(pose.yaw) * step, -.71, 1.48),
-      z: clamp(base.z - Math.cos(pose.yaw) * step, -6.79, 5.78),
+      x: clamp(base.x - Math.sin(pose.yaw) * step, aisle.left, aisle.right),
+      z: clamp(base.z - Math.cos(pose.yaw) * step, aisle.front, aisle.back),
     }
     invalidate()
   }
   function keyDown(event) {
-    if (paused || previousAisle || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,[contenteditable]')) return
+    if (event.code === 'Escape' && grip.active()) return stop()
+    if (paused || previousAisle || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input,textarea,select,[contenteditable]')) return
     if (!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) return
     event.preventDefault()
-    if (keys.has(event.code)) return
+    if (keys.has(event.code) || event.repeat) return
+    if (!keys.size && !grip.active() && ['KeyW', 'ArrowUp'].includes(event.code)) driver.start(pose.yaw)
     activity()
     destination = null
     keys.add(event.code)
@@ -430,10 +438,19 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     tooltip.hidden = true
     gesture = null
     keys.clear()
+    driver.stop()
+    if (grip.active()) grip.release()
   }
 
   const controller = new AbortController()
   const options = { signal: controller.signal }
+  const grip = bindHandle(handle, canvas, () => {
+    if (paused || previousAisle || walk || gesture || disposed) return false
+    destination = null
+    activity()
+    driver.start(pose.yaw)
+    return true
+  }, invalidate, options)
   canvas.addEventListener('pointerdown', down, options)
   canvas.addEventListener('pointermove', drag, options)
   canvas.addEventListener('pointerup', up, options)
@@ -442,7 +459,10 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   canvas.addEventListener('wheel', scroll, { ...options, passive: false })
   canvas.addEventListener('webglcontextlost', onFailure, options)
   window.addEventListener('keydown', keyDown, options)
-  window.addEventListener('keyup', event => keys.delete(event.code), options)
+  window.addEventListener('keyup', event => {
+    if (keys.delete(event.code)) invalidate()
+  }, options)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop() }, options)
   window.addEventListener('blur', stop, options)
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
@@ -481,6 +501,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     },
     dispose() {
       disposed = true
+      stop()
       observer.disconnect()
       controller.abort()
       cancelAnimationFrame(frame)

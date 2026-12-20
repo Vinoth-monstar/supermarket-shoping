@@ -14,6 +14,7 @@ export interface MarketView {
 }
 export function startMarket(
   canvas: HTMLCanvasElement,
+  handle: HTMLButtonElement,
   tooltip: HTMLDivElement,
   onShelfTap: (product: string) => Unit | null,
   onActivity: () => void,
