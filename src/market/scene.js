@@ -5,7 +5,7 @@ import { buildStore, createFloor } from './architecture.js'
 import { createTargets, viewpoint } from './targets.js'
 import { makeRegister } from './register.js'
 import { buildForecourt } from './forecourt.js'
-import { entrance, shopfront, walkPose, tillView, ease, nearYaw } from './journey.js'
+import { entrance, shopfront, walkPose, tillView, ease, nearYaw, gripProgress } from './journey.js'
 import { productLabel } from '../lib/catalog'
 import { aisle, createDrive, createRide } from './drive.js'
 import { bindHandle } from './handle.js'
@@ -30,7 +30,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   scene.background = new T.Color(0xfff1d8)
   scene.fog = new T.FogExp2(0xffedcc, .017)
   const camera = new T.PerspectiveCamera(61, 1, .045, 42)
-  const cartCamera = new T.PerspectiveCamera(56, 1, .05, 5)
+  const cartCamera = new T.PerspectiveCamera(56, 1, .05, 6)
   const cartScene = new T.Scene()
   const trolley = makeTrolley(T, m, store)
   const launches = new Map()
@@ -100,8 +100,6 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
 
   let location = atDoor ? 'door' : 'shop'
   const pose = { ...(atDoor ? shopfront : entrance) }
-  let pickup = atDoor ? 0 : 1
-  let entryProgress = pickup
   let departure = 0
   const keys = new Set()
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -116,6 +114,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   const driver = createDrive()
   const { ride, step } = createRide()
   let baseHeight = 0
+  let cartSize = 1
   let lastYaw = pose.yaw
   let dirty = true
   let disposed = false
@@ -137,9 +136,8 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     camera.updateProjectionMatrix()
     cartCamera.updateProjectionMatrix()
     // Place the handle at the same viewport height in landscape and portrait.
-    const size = clamp(aspect / 1.73, .43, 1.11)
-    trolley.group.scale.set(size, size, 1)
-    baseHeight = -.302 * (1 - size) - (aspect < .9 ? -.034 : .013)
+    cartSize = clamp(aspect / 1.73, .43, 1.11)
+    baseHeight = -.302 * (1 - cartSize) - (aspect < .9 ? -.034 : .013)
     dirty = true
     invalidate()
   }
@@ -182,7 +180,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     stop()
     walk = previousAisle = destination = null
     location = 'door'
-    pickup = entryProgress = departure = 0
+    departure = 0
     Object.assign(pose, shopfront)
     lastYaw = pose.yaw
     dirty = true
@@ -192,10 +190,6 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     walk.elapsed += dt
     const t = reducedMotion.matches ? 1 : Math.min(1, walk.elapsed / walk.duration)
     const { leg, start, onArrival } = walk
-    if (leg === 'enter') {
-      entryProgress = t
-      pickup = ease(t, .055, .277)
-    }
     if (leg === 'exit') departure = t
     if (leg === 'back') {
       Object.assign(pose, walkPose('checkout', (1-t) * walk.from, start))
@@ -250,10 +244,11 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     const turn = pose.yaw - lastYaw
     // Only ongoing travel produces wheel noise. A jump to a destination
     // (Skip walk or reduced motion) finishes in one frame.
-    audio.roll(walk || destination || driver.moving ? travel / dt : 0, turn / dt)
+    const gripAmount = location === 'door' ? gripProgress(pose.z) : 1
+    audio.roll(walk || destination || driver.moving ? gripAmount * travel / dt : 0, turn / dt)
     const forward = -dx * Math.sin(pose.yaw) - dz * Math.cos(pose.yaw)
     const lastBob = ride.bob
-    step(dt, travel, forward, turn, reducedMotion.matches)
+    step(dt, travel, forward * gripAmount, turn, reducedMotion.matches)
     if (travel || turn || ride.bob !== lastBob) dirty = true
     lastYaw = pose.yaw
   }
@@ -272,15 +267,17 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
       if (Math.abs(framingTarget - framing) < .002) framing = framingTarget
       dirty = true
     }
+    const gripAmount = location === 'door' ? gripProgress(pose.z) : 1
     if (dirty) {
       const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1
       const stacked = w <= h || (w <= 840 && h >= 505)
       const dx = stacked ? 0 : Math.min(.21 * w, Math.max(.06 * w, 360 + .32 * h - w / 2))
       const dy = stacked ? clamp(280 - .38 * h, .055 * h, .155 * h) : 0
       camera.setViewOffset(w, h, dx * framing, dy * framing, w, h)
+      cartCamera.fov = 56 + (camera.fov - 56) * (1 - gripAmount)
       cartCamera.setViewOffset(w, h, dx * framing, 0, w, h)
     }
-    forecourt.update(pose.z, pickup, location === 'leaving' || location === 'outside', entryProgress)
+    forecourt.update(pose.z)
     const printing = register.tick(dt, reducedMotion.matches)
     const settling = trolley.tick(dt, reducedMotion.matches, camera.aspect < .9, ride)
     for (const [unit, flight] of returns) {
@@ -296,12 +293,10 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     }
     camera.position.set(pose.x, 1.453 + ride.bob, pose.z)
     camera.rotation.set(pose.pitch, pose.yaw, 0, 'YXZ')
-    // The wire basket falls below the lens before the first-person
-    // trolley comes into view. Never show both at the same time.
-    const carrying = ease(entryProgress, .277, .35) * (1 - ease(departure, .79, .96))
+    const putAway = ease(departure, .79, .96)
     trolley.carryBags(departure)
-    trolley.group.visible = carrying > 0
-    trolley.move(ride, baseHeight - (1 - carrying) * .285)
+    trolley.group.visible = putAway < 1
+    trolley.move(ride, baseHeight - putAway * .285, cartSize, gripAmount, camera)
     if (dirty) {
       const showing = pointer.visible
       pointer.visible = false
@@ -388,17 +383,14 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     invalidate()
   }
 
-  function overTrolleys(event) {
-    aim(event, camera)
-    // Accept the empty space between wire rods as part of the cart.
-    const bounds = new T.Box3().setFromObject(forecourt.model)
-    if (raycaster.ray.intersectsBox(bounds)) return true
-    return raycaster.ray.intersectsBox(bounds.setFromObject(forecourt.rack))
+  function overTrolley(event) {
+    aim(event, cartCamera)
+    return trolley.covers(raycaster.ray, true)
   }
   function down(event) {
     if (event.button || !event.isPrimary || paused || walk || grip.active()) return
     if (location !== 'shop') {
-      if (location === 'door' && overTrolleys(event)) {
+      if (location === 'door' && overTrolley(event)) {
         canvas.setPointerCapture(event.pointerId)
         gesture = { pickup: true, x: event.clientX, y: event.clientY }
       }
@@ -417,7 +409,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
   function drag(event) {
     if (!event.isPrimary || paused || walk || grip.active()) return
     if (location !== 'shop') {
-      canvas.style.cursor = location === 'door' && overTrolleys(event) ? 'pointer' : 'default'
+      canvas.style.cursor = location === 'door' && overTrolley(event) ? 'pointer' : 'default'
       return
     }
     if (!gesture) {
@@ -453,7 +445,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     if (gesture.pickup) {
       const tap = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 12
       gesture = null
-      if (tap && !paused && !walk && location === 'door' && overTrolleys(event)) onTake()
+      if (tap && !paused && !walk && location === 'door' && overTrolley(event)) onTake()
       return
     }
     const { unit, surface, blocked, moved, x, y, threshold } = gesture

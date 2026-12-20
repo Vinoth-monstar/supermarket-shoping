@@ -2,6 +2,16 @@ import { stores } from '../lib/catalog'
 import { parts } from './materials.js'
 import { wheelRadius } from './drive.js'
 import { flyToSlot } from './flight.js'
+import { parkedHandle, handleReach } from './journey.js'
+
+// In the parked view the whole frame is visible down to the floor. These
+// are the same basket and handle used while steering, seen from further back.
+const parkedScale = [1, 1.48, 1.86]
+const tilt = -.22
+function frameHeight(z, clearance) {
+  const rise = (z + handleReach) * parkedScale[2] * Math.sin(tilt)
+  return -.305 + (clearance - parkedHandle.y + rise) / (parkedScale[1] * Math.cos(tilt))
+}
 
 // Front casters sit below the basket. The steering fork and rolling tyre
 // rotate on separate axes, so turning in place doesn't spin the wheels.
@@ -12,9 +22,10 @@ function makeCasters(T, m, group) {
   const fork = new T.BoxGeometry(.009, .075, .022)
   const rubber = m.paint(0x283430, { roughness: .9 })
   const casters = []
-  for (const side of [-1, 1]) {
+  for (const side of [-1, 1]) for (const front of [true, false]) {
     const mount = new T.Group()
-    mount.position.set(side * .258, -.482, -1.087)
+    const z = front ? -1.098 : -.716
+    mount.position.set(side * (front ? .256 : .302), frameHeight(z, .18), z)
     const wheel = new T.Group()
     wheel.position.set(0, -.07, .014)
     wheel.add(new T.Mesh(tyre, rubber), new T.Mesh(hub, m.steel), new T.Mesh(spindle, rubber))
@@ -26,11 +37,11 @@ function makeCasters(T, m, group) {
     }
     mount.add(wheel)
     group.add(mount)
-    casters.push({ mount, wheel })
+    casters.push({ mount, wheel, front })
   }
   return ride => {
-    for (const { mount, wheel } of casters) {
-      mount.rotation.y = ride.caster
+    for (const { mount, wheel, front } of casters) {
+      if (front) mount.rotation.y = ride.caster
       wheel.rotation.x = ride.wheels
     }
   }
@@ -39,7 +50,7 @@ function makeCasters(T, m, group) {
 export function makeTrolley(T, m, store = stores.in) {
   const { byId } = store
   const group = new T.Group()
-  const { rod, add, finish } = parts(T, group)
+  const { rod, add, panel, finish } = parts(T, group)
   // A small procedural environment for the chrome wire. The bands reflect
   // the light ceiling, dark shelving, and pale floor, even in the near view.
   const chrome = new T.ShaderMaterial({
@@ -104,6 +115,39 @@ export function makeTrolley(T, m, store = stores.in) {
     rod(trim, [i * .021, -.416, -1.101], [i * .021, -.416, -.712], .009)
   }
   for (const z of [-1.09, -.904, -.72]) rod(handle, [-.278, -.425, z], [.278, -.425, z], .009)
+  const chassis = (x, z) => [x, frameHeight(z, .18), z]
+  const shadowAngle = -Math.PI / 2 - Math.atan(Math.tan(tilt) * parkedScale[2] / parkedScale[1])
+  const patch = new T.PlaneGeometry()
+  function contact(x, z, width, depth) {
+    add(patch, m.contact, [x, frameHeight(z, .012), z], [width, depth, 1], [shadowAngle, 0, 0])
+  }
+  contact(0, -.905, 1.26, .89)
+  for (const side of [-1, 1]) {
+    const rear = chassis(side * .302, -.716)
+    rod(chrome, rear, chassis(side * .256, -1.098), .015)
+    rod(chrome, rear, [side * .343, -.478, -.70], .015)
+    rod(chrome, rear, [side * .28, -.482, -1.105], .012)
+    contact(side * .302, -.702, .25, .15)
+    contact(side * .256, -1.084, .25, .15)
+  }
+  for (let i = -6; i <= 6; i++) {
+    rod(chrome, chassis(i * .039, -1.098), chassis(i * .045, -.716), .004)
+    rod(chrome, [i * .05, -.51, -.70], [i * .05, -.31, -.695], .0035)
+  }
+  rod(chrome, chassis(-.302, -.716), chassis(.302, -.716), .014)
+  rod(chrome, chassis(-.256, -1.098), chassis(.256, -1.098), .014)
+  for (const y of [-.355, -.41, -.465, -.51]) rod(chrome, [-.34, y, -.699], [.34, y, -.699], .004)
+  // A central basket emblem fits between the two mobile controls.
+  panel(m.sign('', 680, 192, 88, '#103e2c', '#fff8e5', 28), 0, -.414, -.69, .315, .086)
+  const gold = new T.MeshBasicMaterial({ color: 0xffbd37 })
+  const mark = (x, y) => [x, -.414 + y, -.685]
+  for (const side of [-1, 1]) {
+    rod(gold, mark(side * .04, .007), mark(side * .028, -.025), .0037)
+    rod(gold, mark(side * .011, .008), mark(side * .009, -.025), .003)
+    rod(gold, mark(side * .012, .03), mark(side * .029, .007), .0037)
+  }
+  rod(gold, mark(-.045, .007), mark(.045, .007), .0037)
+  rod(gold, mark(-.03, -.025), mark(.03, -.025), .0037)
   finish()
 
   const guards = group.children.filter(mesh => mesh.material === handle || mesh.material === trim)
@@ -249,10 +293,11 @@ export function makeTrolley(T, m, store = stores.in) {
 
   // An empty gap between groceries shouldn't activate a shelf behind the wire.
   const basket = new T.Box3(new T.Vector3(-.345, -.53, -1.14), new T.Vector3(.345, -.232, -.68))
+  const parked = new T.Box3(new T.Vector3(-.38, -1.02, -1.16), new T.Vector3(.38, -.206, -.65))
   const localRay = new T.Ray()
   const inverse = new T.Matrix4()
-  function covers(ray) {
-    return localRay.copy(ray).applyMatrix4(inverse.copy(group.matrixWorld).invert()).intersectsBox(basket)
+  function covers(ray, atDoor = false) {
+    return localRay.copy(ray).applyMatrix4(inverse.copy(group.matrixWorld).invert()).intersectsBox(atDoor ? parked : basket)
   }
 
   // Raycasting sees the entire packet rectangle. Match the material's alpha
@@ -399,17 +444,29 @@ export function makeTrolley(T, m, store = stores.in) {
     }
     return animating
   }
-  // Steer around the bar in the shopper's hands, not the camera origin.
+  // Steer around the centre of the handle.
   const pivot = new T.Vector3()
   const offset = new T.Vector3()
-  function move(ride, baseHeight) {
-    const scale = group.scale.x
+  const resting = new T.Quaternion().setFromEuler(new T.Euler(tilt, -.55, 0, 'YXZ'))
+  const orientation = new T.Quaternion()
+  const anchor = new T.Vector3()
+  function move(ride, baseHeight, scale, grip, camera) {
+    group.scale.set(scale, scale, 1)
     group.rotation.set(ride.pitch * .1, ride.lean * Math.min(scale, 1), ride.roll + ride.sway * .42, 'YXZ')
-    pivot.set(0, -.305 * scale, -.682)
-    offset.copy(pivot).applyQuaternion(group.quaternion)
+    pivot.set(ride.sway * .45 * scale, -.305 * scale + baseHeight + ride.bob * .28, -handleReach)
+    if (grip < 1) {
+      // Start at the handle's fixed position on the pavement, then bring
+      // the very same grip into the responsive first-person framing.
+      orientation.copy(camera.quaternion).invert()
+      anchor.copy(parkedHandle).sub(camera.position).applyQuaternion(orientation)
+      // Centre the handle early so the closer end stays on narrow screens.
+      anchor.x *= 1 - grip
+      pivot.lerp(anchor, 1 - grip)
+      group.quaternion.slerp(orientation.multiply(resting), 1 - grip)
+      group.scale.lerp(offset.fromArray(parkedScale), 1 - grip)
+    }
+    offset.set(0, -.305, -handleReach).multiply(group.scale).applyQuaternion(group.quaternion)
     group.position.copy(pivot).sub(offset)
-    group.position.y += baseHeight + ride.bob * .28
-    group.position.x += ride.sway * .45 * scale
   }
 
   // Project the real handle ends onto the viewport for the touch target.

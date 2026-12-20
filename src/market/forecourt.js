@@ -1,6 +1,5 @@
 import { parts } from './materials.js'
 import { doorstep, doorOpening } from './journey.js'
-import { makeShopper } from './shopper.js'
 
 const right = Math.PI / 2
 const gold = '#ffbd37'
@@ -66,49 +65,6 @@ function glazing(T, m) {
   return material
 }
 
-// Full-height trolley with a tapered wire basket, lower rack and swivel forks.
-function cartModel(T, m, metal, tyres, brand) {
-  const group = new T.Group()
-  const { rod, add, box, panel, finish } = parts(T, group)
-  const shadow = new T.PlaneGeometry()
-  add(shadow, m.contact, [0, .009, 0], [1.12, 1.68, 1], [-right, 0, 0])
-  const top = (s, t) => [s * (.327 - t * .056), 1.025 - t * .112, .397 - .87 * t]
-  const base = (s, t) => [s * (.298 - t * .061), .55 + t * .052, .354 - .774 * t]
-  const at = (s, t, f) => top(s, t).map((x, i) => x + f * (base(s, t)[i] - x))
-  for (const side of [-1, 1]) {
-    rod(metal, [side * .28, .15, .4], [side * .222, .15, -.413], .023)
-    rod(metal, [side * .28, .157, .39], [side * .32, 1.06, .48], .022)
-    rod(metal, [side * .278, .168, .328], [side * .236, .602, -.385], .018)
-    for (let i = 0; i <= 6; i++) rod(metal, at(side, 0, i/6), at(side, 1, i/6), i === 0 ? .012 : .005)
-    for (let i = 0; i <= 19; i++) rod(metal, top(side, i/19), base(side, i/19), .0045)
-    rod(m.green, top(side, .87), top(side, 1), .017)
-    for (let j = 0; j <= 1; j++) {
-      const x = side * (j ? .22 : .28), z = j ? -.398 : .374
-      rod(tyres, [x - .025, .065, z], [x + .025, .065, z], .065)
-      rod(metal, [x - .027, .065, z], [x + .027, .065, z], .041)
-      for (const k of [-1, 1]) rod(m.steel, [x + k * .032, .063, z], [x + k * .032, .149, z + .034], .012)
-      rod(m.black, [x, .135, z + .034], [x, .159, z + .034], .045)
-      add(shadow, m.contact, [x, .014, z], [.24, .27, 1], [-right, 0, 0])
-    }
-  }
-  for (const end of [0, 1]) {
-    for (let i = 0; i <= 6; i++) rod(metal, at(-1, end, i/6), at(1, end, i/6), i === 0 ? .011 : .005)
-    for (let i = -6; i <= 6; i++) rod(metal, top(i/7, end), base(i/7, end), .0048)
-    const z = end ? -.413 : .4
-    rod(metal, [-.226, .15, z], [.226, .15, z], .018)
-  }
-  for (let i = -6; i <= 6; i++) {
-    rod(metal, base(i/7, 0), base(i/7, 1), .005)
-    rod(metal, [i*.036, .154, .405], [i*.034, .154, -.411], .005)
-  }
-  rod(m.green, [-.35, 1.055, .477], [.35, 1.055, .477], .035)
-  for (const side of [-1, 1]) rod(m.enamel, [side*.29, 1.055, .477], [side*.35, 1.055, .477], .043)
-  box(m.green, 0, .837, .404, .478, .142, .029)
-  panel(brand, 0, .836, .421, .458, .09)
-  finish()
-  return group
-}
-
 export function buildForecourt(T, world, m, store) {
   const my = store.market === 'my'
   const { box, panel, rod, add, finish } = parts(T, world)
@@ -118,7 +74,6 @@ export function buildForecourt(T, world, m, store) {
   const leaf = new T.MeshBasicMaterial({ color: 0x123e2d })
   const glass = glazing(T, m)
   const steel = m.paint(0xb3bfbe, { roughness: .28, metalness: .19 })
-  const rubber = m.paint(0x293334)
   const brand = fascia(m, 'SuperMarket')
   const plane = new T.PlaneGeometry()
   const doors = []
@@ -217,8 +172,7 @@ export function buildForecourt(T, world, m, store) {
     b.add(plane, m.contact, [0, .004, 0], [width * 1.66, 1.6, 1], [-right, 0, 0])
     b.finish()
   }
-  planter(3.91, 14.38, 3.81)
-  planter(-5.92, 14.2, 1.63)
+  for (const side of [-1, 1]) planter(side * 3.91, 14.38, 3.81)
   planter(-3.98, 9.38, 3.34, -.79)
   // A sheltered pedestrian courtyard beyond the checkout doors.
   for (let i = -4; i <= 4; i++) {
@@ -243,29 +197,10 @@ export function buildForecourt(T, world, m, store) {
   panel(fascia(m, my ? 'Terima kasih!' : 'Thank you!', false), 0, 2.434, 23.609, 4.66, .82, Math.PI)
   panel(m.sign(my ? 'Jumpa lagi' : 'See you again soon', 960, 116, 82, pine, gold), 0, 1.936, 23.605, 2.78, .335, Math.PI)
   planter(0, 24.17, 5.2)
-  // A trolley corral sits beside the entrance. Only the front cart is loose.
-  const model = cartModel(T, m, steel, rubber, brand)
-  const rack = new T.Group()
-  world.add(rack)
-  for (let i = 0; i < 5; i++) {
-    const parked = model.clone()
-    parked.position.set(-2.13 - i * .449, 0, 14.97)
-    parked.rotation.y = 1.305
-    rack.add(parked)
-  }
-  for (const x of [-4.89,-1.74]) rod(steel, [x,.016,15.568], [x,.747,15.568], .039)
-  rod(steel, [-4.89,.747,15.568], [-1.74,.747,15.568], .039)
-  panel(m.sign(my ? 'Troli' : 'Trolleys', 640, 146, 96, pine, ivory), -3.13, .753, 15.613, .95, .218)
-  world.add(model)
-  const passer = makeShopper(T, world, m, model.clone())
   finish()
-  function update(z, pickup, leaving, progress) {
-    const open = doorOpening(z, progress)
+  function update(z) {
+    const open = doorOpening(z)
     doors.forEach((door, index) => door.position.set((index ? 1 : -1) * (.937 + open * 1.794), 0, sill + .079))
-    model.visible = !leaving && pickup < 1
-    model.position.set(-.12 - pickup * .26, 0, 16.28 + pickup * 1.1)
-    model.rotation.y = -.62 * (1 - pickup)
-    passer(progress)
   }
-  return { update, rack, model }
+  return { update }
 }

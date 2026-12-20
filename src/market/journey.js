@@ -1,6 +1,9 @@
 // Positive Z leads back to the street. Keep the cross-aisle in front of
 // the shelves clear so the path to the till never cuts through a cabinet.
 export const shopfront = { x: 0, z: 19.5, yaw: 0, pitch: -.065 }
+export const parkedHandle = { x: -.19, y: 1.046, z: 15.92 }
+export const handleReach = .682
+const gripZ = parkedHandle.z + handleReach
 export const entrance = { x: -.23, z: 6.17, yaw: .10, pitch: -.046 }
 export const counter = { x: 4.32, z: 10.95 }
 export const tillView = { x: counter.x, z: counter.z - 2.47, yaw: Math.PI, pitch: -.044 }
@@ -16,24 +19,25 @@ export function nearYaw(from, to) {
   return to + Math.round((from - to) / (2 * Math.PI)) * 2 * Math.PI
 }
 
-// The other shopper reaches the sensor first on the way in. On the way
-// out, only the position of our trolley controls the sliding doors.
-export function doorOpening(z, entryProgress) {
-  const passer = ease(entryProgress, .02, .17) * (1 - ease(entryProgress, .42, .65))
-  const trolley = Math.min(ease(outside.z - z, 0, 2.24), ease(z, 9.19, 11.7))
-  return Math.max(passer, trolley)
+// The doors respond to the same approach sensor in both directions.
+export function doorOpening(z) {
+  return Math.min(ease(gripZ - z, 0, gripZ - doorstep - 1.55), ease(z, 9.19, 11.7))
+}
+
+export function gripProgress(z) {
+  return 1 - ease(z, gripZ, parkedHandle.z + 2.15)
 }
 
 // Each movement is sampled from elapsed time, including a skipped walk.
 export function walkPose(leg, t, start) {
   if (leg === 'enter') {
-    const grip = ease(t, 0, .29)
-    const walk = ease(t, .21, 1)
+    const approach = ease(t, 0, .37)
+    const walk = ease(t, .33, 1)
     return {
-      x: -.38 * grip + .15 * walk,
-      z: shopfront.z - 2.12 * grip - (shopfront.z - 2.12 - entrance.z) * walk,
-      pitch: mix(shopfront.pitch, entrance.pitch, walk) - .115 * Math.sin(grip * Math.PI),
-      yaw: .065 * Math.sin(grip * Math.PI) + entrance.yaw * ease(t, .67, 1),
+      x: entrance.x * ease(t, .64, 1),
+      z: mix(shopfront.z, gripZ, approach) + (entrance.z - gripZ) * walk,
+      pitch: mix(shopfront.pitch, entrance.pitch, walk) - .085 * Math.sin(approach * Math.PI),
+      yaw: entrance.yaw * ease(t, .67, 1),
     }
   }
   if (leg === 'exit') {

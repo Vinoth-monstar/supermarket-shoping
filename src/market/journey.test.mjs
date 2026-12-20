@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { aisle } from './drive.js'
-import { counter, doorstep, doorOpening, entrance, nearYaw, outside, shopfront, tillView, walkPose } from './journey.js'
+import { counter, doorstep, doorOpening, entrance, gripProgress, nearYaw, outside, shopfront, tillView, walkPose } from './journey.js'
 
 function sameView(actual, expected) {
   for (const key of ['x', 'z', 'pitch']) {
@@ -20,9 +20,32 @@ test('taking a trolley, skipping walks and leaving all land at the correct viewp
   assert.ok(shopfront.z > doorstep && outside.z > doorstep && tillView.z < doorstep)
 })
 
+test('entry takes one continuous grip before the doors open and holds it through the aisle', () => {
+  assert.equal(gripProgress(shopfront.z), 0)
+  assert.equal(gripProgress(entrance.z), 1)
+  let previous = shopfront
+  let previousGrip = 0
+  let tookHandle = false
+  for (let frame = 1; frame <= 240; frame++) {
+    const pose = walkPose('enter', frame / 240)
+    const grip = gripProgress(pose.z)
+    assert.ok(pose.z <= previous.z)
+    assert.ok(grip >= previousGrip && grip - previousGrip < .06)
+    if (grip > 0 && grip < 1) {
+      tookHandle = true
+      assert.equal(Math.abs(pose.x), 0)
+      assert.equal(pose.yaw, 0)
+    }
+    if (doorOpening(pose.z) > 0) assert.equal(grip, 1)
+    previous = pose
+    previousGrip = grip
+  }
+  assert.ok(tookHandle)
+})
+
 test('the sliding doors are fully open before the trolley crosses in either direction', () => {
-  assert.equal(doorOpening(shopfront.z, 0), 0)
-  for (const pose of [entrance, tillView, outside]) assert.equal(doorOpening(pose.z, 1), 0)
+  assert.equal(doorOpening(shopfront.z), 0)
+  for (const pose of [entrance, tillView, outside]) assert.equal(doorOpening(pose.z), 0)
   for (const leg of ['enter', 'exit']) {
     let crossed = false
     for (let frame = 0; frame <= 240; frame++) {
@@ -31,7 +54,7 @@ test('the sliding doors are fully open before the trolley crosses in either dire
       if (Math.abs(z - doorstep) < 1.5) {
         crossed = true
         assert.ok(Math.abs(x) < 1.1)
-        assert.equal(doorOpening(z, leg === 'enter' ? t : 1), 1)
+        assert.equal(doorOpening(z), 1)
       }
       if (leg === 'exit' && x > 2) assert.ok(z < counter.z - .6)
     }
