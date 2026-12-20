@@ -1,4 +1,5 @@
 // Each atlas is a WebP data URL so the native MonstarX project can sync it as text.
+import { producePacks } from './produce.js'
 import { packTexture } from './shelves.js'
 import shelves from './textures/shelves.txt?raw'
 import finishes from './textures/finishes.txt?raw'
@@ -24,8 +25,8 @@ function makeFruitShapes(T) {
     const y = -Math.cos(a)
     fruitProfile.push(new T.Vector2(r * (.99 + y * .12), y * (.96 - .24 * Math.exp(-r * 5))))
   }
-  const apple = new T.LatheGeometry(fruitProfile, 24)
-  const round = new T.SphereGeometry(1, 18, 14)
+  const apple = new T.LatheGeometry(fruitProfile, 16)
+  const round = new T.SphereGeometry(1, 14, 10)
   // Vertex colors soften the contact between tightly packed fruit.
   for (const shape of [round, apple]) {
     const vertices = shape.getAttribute('position')
@@ -109,7 +110,7 @@ export function createMaterials(T, images, anisotropy, store) {
   const peel = apple.clone()
   peel.repeat.set(2, 1)
   peel.needsUpdate = true
-  return {
+  const materials = {
     stone, icons, paint, sign, contact, fruitShapes: makeFruitShapes(T),
     oak: paint(0xffe9cb, { map: wood }),
     oakTrim: paint(0xd09962, { map: wood }),
@@ -117,7 +118,6 @@ export function createMaterials(T, images, anisotropy, store) {
     packs, productMaterials,
     display: canvas => photo(texture(canvas)),
     bakery: photo(tile(shelves, 0, 1)),
-    vegetables: photo(tile(shelves, 1, 1)),
     loaves: photo(crop(shelves, .005, .644, .49, .29)),
     apple: paint(0xefccc5, { map: apple, roughness: .31, vertexColors: true }),
     mango: paint(0xffb221, { roughness: .36, vertexColors: true, bumpMap: peel, bumpScale: .0013 }),
@@ -129,6 +129,8 @@ export function createMaterials(T, images, anisotropy, store) {
     white: paint(0xfff4df),
     light: new T.MeshBasicMaterial({ color: 0xfff9e6 }),
   }
+  materials.produce = producePacks(T, materials, store)
+  return materials
 }
 
 // Batch identical parts of the furniture, so the number of fruit and wire models
@@ -140,16 +142,19 @@ export function parts(T, parent) {
   const cylinder = new T.CylinderGeometry(1, 1, 1, 16)
   const up = new T.Vector3(0, 1, 0)
   const pose = new T.Object3D()
-  function add(geometry, material, position, scale, rotation = [0, 0, 0], color) {
+  function addMatrix(geometry, material, matrix, color) {
     if (!groups.has(geometry)) groups.set(geometry, new Map())
     const materials = groups.get(geometry)
     if (!materials.has(material)) materials.set(material, [])
+    materials.get(material).push({ matrix, color })
+  }
+  function add(geometry, material, position, scale, rotation = [0, 0, 0], color) {
     pose.position.fromArray(position)
     pose.scale.fromArray(scale)
     if (rotation.isQuaternion) pose.quaternion.copy(rotation)
     else pose.rotation.set(...rotation)
     pose.updateMatrix()
-    materials.get(material).push({ matrix: pose.matrix.clone(), color })
+    addMatrix(geometry, material, pose.matrix.clone(), color)
   }
   function box(material, x, y, z, w, h, d, rotation, tint) {
     add(cube, material, [x, y, z], [w, h, d], rotation, tint)
@@ -178,5 +183,5 @@ export function parts(T, parent) {
     }
     groups.clear()
   }
-  return { add, box, rod, panel, finish }
+  return { add, addMatrix, box, rod, panel, finish }
 }

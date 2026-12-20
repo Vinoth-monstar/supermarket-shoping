@@ -83,3 +83,27 @@ test('downloaded Malaysia receipts use local branding and currency', t => {
   assert.ok(text.includes('Malaysia · Kaunter Ekspres 01'))
   assert.doesNotMatch(text.join(' '), /monbill|UPI|₹|IST/i)
 })
+
+test('all produce sells by complete pack with fixed sizes on the bill and receipt', () => {
+  for (const store of Object.values(stores)) {
+    const produce = store.products.filter(item => ['Fruits', 'Vegetables'].includes(item.category))
+    assert.equal(produce.length, 20)
+    assert.equal(store.products.filter(p => p.packSize).length, produce.length)
+    for (const item of produce) {
+      assert.match(item.packSize, /^\d+ (?:pcs?|kg|g)$/)
+      assert.match(item.unit, /^\d+(?:-piece| kg| g) pack$/)
+      const cart = changeQuantity(emptyCart, item.id, 2)
+      const bill = billFor(cart.units, store.market)
+      const receipt = demoReceipt(bill, store.qrMethod)
+      assert.equal(bill.count, 2)
+      assert.equal(bill.total, item.price * 2)
+      assert.equal(bill.savings, ((item.original ?? item.price) - item.price) * 2)
+      assert.equal(receipt.lines[0].unit, item.unit)
+      assert.equal(receipt.lines[0].quantity, 2)
+      assert.equal(changeQuantity(cart, item.id, 1.5).units.length, 1)
+    }
+  }
+  assert.equal(stores.my.byId.apples.unit, '6-piece pack')
+  assert.equal(stores.in.byId.apples.unit, '4-piece pack')
+  assert.equal(stores.in.byId.palak.unit, '500 g pack')
+})

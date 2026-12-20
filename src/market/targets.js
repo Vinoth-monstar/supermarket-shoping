@@ -36,8 +36,9 @@ export function viewpoint(surface) {
   const wall = x < -3.9
   const px = bakery ? Math.max(-.65, Math.min(1.28, x)) : x > 0 ? -.18 : wall ? -.35 : .4
   const pz = bakery ? -5.98 : Math.max(-6.69, Math.min(5.65, z + (wall ? -.63 : x < 0 ? .65 : 0)))
-  const aim = wall ? 1.82 : bakery && y < 1 ? 1.23 : y
+  const island = x < 0 && !wall && !bakery
+  const aim = bakery && y < 1 ? 1.23 : y
   const yaw = Math.atan2(px - x, pz - z)
-  const pitch = Math.atan2(aim - 1.453, Math.hypot(x - px, z - pz)) - .12
+  const pitch = Math.atan2(aim - 1.453, Math.hypot(x - px, z - pz)) - (island ? .228 : .12)
   return { x: px, z: pz, yaw, pitch }
 }

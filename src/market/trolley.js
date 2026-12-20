@@ -4,7 +4,6 @@ import { flyToSlot } from './flight.js'
 
 export function makeTrolley(T, m, store = stores.in) {
   const { byId } = store
-  const my = store.market === 'my'
   const group = new T.Group()
   const { rod, add, finish } = parts(T, group)
   // A small procedural environment for the chrome wire. The bands reflect
@@ -89,15 +88,7 @@ export function makeTrolley(T, m, store = stores.in) {
     [-.204, -.209, -.844, .126, .21],
   ]
   const label = new T.PlaneGeometry()
-  const twig = new T.CylinderGeometry(.004, .003, .04, 8)
-  const stem = m.paint(0x512c11)
-  const leaf = m.paint(0x3b801e)
-  const skins = Object.fromEntries(Object.entries({
-    guava: 0x9dba46, pomegranate: my ? 0xeb4472 : 0x9c2133, papaya: my ? 0xc6d655 : 0xffb13a, grapes: 0x523367, kiwi: 0x966336,
-    onion: 0xc67289, tomato: 0xe43c21, potato: 0xcc9b57, capsicum: 0x63972a, cucumber: 0x377838,
-    bhindi: 0x649029, carrot: 0xff731f, garlic: 0xeedac7, cauliflower: 0xfff5ca,
-  }).map(([id, color]) => [id, m.paint(color, { vertexColors: true, roughness: .52 })]))
-  const reusable = [label, twig, stem, leaf, ...Object.values(skins)]
+  const reusable = [label]
   const shapes = new Map()
   const packed = m.sign('', 512, 144, 78, '#16442e', '#fff9ec')
   const tag = new T.Mesh(new T.PlaneGeometry(.168, .047), packed)
@@ -137,49 +128,14 @@ export function makeTrolley(T, m, store = stores.in) {
   function makeItem(id) {
     const size = .176
     const index = byId[id].tile
-    const item = new T.Group()
-    const { apple, round } = m.fruitShapes
-    function piece(geometry, material, position, scale = [1, 1, 1]) {
-      const mesh = new T.Mesh(geometry, material)
-      mesh.position.fromArray(position)
-      mesh.scale.fromArray(scale)
-      item.add(mesh)
-      return mesh
-    }
-    if (index <= 3) {
-      const radius = Math.min(.176, size) * .42
-      const material = [m.apple, m.apple, m.mango, m.orange][index]
-      piece(index < 2 ? apple : round, material, [0, 0, 0], [radius, radius * (index === 2 ? 1.19 : 1), radius])
-      if (index < 2) {
-        piece(twig, stem, [0, radius, 0]).rotation.z = -.23
-        piece(round, leaf, [-.02, radius + .004, 0], [.028, .006, .014]).rotation.z = -.32
-      }
-    } else if (id === 'bananas' || id === 'palak') {
-      piece(label, m.icons[id === 'palak' ? 4 : 3], [0, 0, 0], [size, size, 1])
-    } else if (skins[id]) {
-      const skin = skins[id]
-      if (['cucumber', 'bhindi', 'carrot'].includes(id)) {
-        for (let i = -1; i <= 1; i++) {
-          piece(round, skin, [i * .046, 0, 0], [.025, .109, .023]).rotation.z = -.23 * i
-        }
-      } else if (id === 'grapes' || id === 'cauliflower') {
-        for (let i = 0; i < 17; i++) {
-          const angle = i * 2.4
-          const r = .052 * Math.sin(Math.PI * (i + 1) / 18)
-          piece(round, skin, [r * Math.cos(angle), (i - 8) * .008, r * Math.sin(angle)], [.028, .027, .028])
-        }
-      } else {
-        const height = id === 'papaya' && !my ? .102 : id === 'tomato' ? .062 : .078
-        piece(round, skin, [0, 0, 0], [.07, height, .064]).rotation.z = .24
-        if (['guava', 'tomato', 'capsicum'].includes(id)) {
-          piece(round, leaf, [-.01, height, 0], [.03, .01, .015]).rotation.z = -.2
-        }
-      }
-    } else {
+    const item = byId[id].packSize ? m.produce.pick(id, .185) : new T.Group()
+    if (!byId[id].packSize) {
       const img = m.packs[index]
       const scale = Math.min(size / img.width, .224 / img.height)
       const { geometry, material } = packet(index)
-      piece(geometry, material, [0, 0, 0], [img.width * scale, img.height * scale, img.width * scale])
+      const mesh = new T.Mesh(geometry, material)
+      mesh.scale.set(img.width * scale, img.height * scale, img.width * scale)
+      item.add(mesh)
     }
     item.userData.bottom = new T.Box3().setFromObject(item).min.y
     return item
@@ -272,7 +228,7 @@ export function makeTrolley(T, m, store = stores.in) {
         i = free.shift()
       }
       const [x, y, z, size, roll] = slots[i]
-      const end = new T.Vector3(x, y, z)
+      const end = new T.Vector3(x, y + (byId[id].packSize && i < 7 ? .02 : 0), z)
       if (previous && previous.position.equals(end)) return
       const mesh = previous?.mesh ?? makeItem(id)
       const dropping = !previous && key > mostRecent && !instant

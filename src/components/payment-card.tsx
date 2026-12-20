@@ -33,7 +33,7 @@ function CounterBill({ bill, onReview }: Pick<Props, 'bill' | 'onReview'>) {
     </button>
     <ul>{lines.slice(0, 3).map(([id, qty]) => (
       <li key={id}>
-        <span>{byId[id].name}</span><span>× {qty}</span><strong>{formatPrice(byId[id].price * qty)}</strong>
+        <span>{byId[id].name}</span><span>× {qty}{byId[id].packSize ? (qty === 1 ? ' pack' : ' packs') : ''}</span><strong>{formatPrice(byId[id].price * qty)}</strong>
       </li>
     ))}
     {lines.length > 3 && <li>+ {lines.length - 3} more {lines.length === 4 ? 'product' : 'products'}</li>}

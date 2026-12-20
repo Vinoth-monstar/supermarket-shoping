@@ -8,7 +8,7 @@ import { PaymentCard } from '@/components/payment-card'
 import monstarx from '@/brand/monstarx.svg'
 import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Receipt } from '@/lib/receipt'
 import { BasketDrawer } from '@/components/basket-drawer'
-import { categories, offer, stores, type Product, type Market } from '@/lib/catalog'
+import { categories, offer, productLabel, stores, type Product, type Market } from '@/lib/catalog'
 import { groceryImages } from '@/market/groceries'
 import type { MarketView } from '@/market/scene'
 
@@ -78,7 +78,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       return null
     }
     setCart(next)
-    setShelfNotice({ message: 'Added ' + item.name + ' · ' + formatPrice(item.price) })
+    setShelfNotice({ message: 'Added ' + productLabel(item) + ' · ' + formatPrice(item.price) })
     return next.units[next.units.length - 1]
   })
 
@@ -276,7 +276,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       <canvas ref={canvas} key={retry} tabIndex={0} aria-label={stage === 'shopping' ? '3D supermarket. Drag to look, tap the floor to walk, tap a shelf product to add one, tap a trolley item to remove one. Use arrow keys or WASD to move.' : '3D express billing · ' + counter} />
       <div ref={tooltip} hidden className="shelf-hint" aria-hidden="true" />
       {canUndo && <div className="trolley-message">
-        <span role="status">Removed 1 × {byId[removal.unit.id].name}</span>
+        <span role="status">Removed 1 × {productLabel(byId[removal.unit.id])}</span>
         <button onClick={() => { setMethod(null); setCart(removal.before); setRemoval(null) }}>Undo</button>
       </div>}
       {stage === 'shopping' && (shelfNotice || (showTapHint && count > 0)) && <div className="trolley-message hint" role="status">
@@ -307,9 +307,9 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
         </div>
         {quantity ? <div className="stepper">
           <button aria-label={'Decrease ' + product.name} onClick={() => updateQuantity(product.id, quantity - 1)}><Minus size={20} /></button>
-          <span aria-live="polite">{quantity} in trolley</span>
+          <span aria-live="polite">{quantity}{product.packSize ? (quantity === 1 ? ' pack' : ' packs') : ''} in trolley</span>
           <button aria-label={'Increase ' + product.name} disabled={quantity >= 99} onClick={() => add(product.id)}><Plus size={20} /></button>
-        </div> : <button className="primary" onClick={() => add(product.id)}>Add to trolley <Plus size={21} /></button>}
+        </div> : <button className="primary" onClick={() => add(product.id)}>{product.packSize ? 'Add 1 pack' : 'Add to trolley'} <Plus size={21} /></button>}
       </article>}
       {stage === 'shopping' ? <>
         <button className="aisles floating" onClick={() => setPanel('aisles')}><Map /> Aisles</button>
@@ -345,7 +345,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
             )}
             <button onClick={() => visit('entrance')}><Navigation />Back to entrance<ChevronRight size={19} /></button>
           </div>
-          <p className="instructions">Tap a shelf product to add one to your trolley. Tap it in the trolley to send it back to its shelf. Drag to look around, tap the floor to walk, or use the arrow keys or WASD.</p>
+          <p className="instructions">Tap a shelf product to add one to your trolley. Each fruit or vegetable tray is one fixed-price pack. Tap it in the trolley to send it back to its shelf. Drag to look around, tap the floor to walk, or use the arrow keys or WASD.</p>
         </>}
         {(panel === 'cart' || panel === 'checkout') && <BasketDrawer
           bill={bill} review={panel === 'checkout'} atCounter={stage === 'billing'} onClose={() => { setMethod(null); closePanel() }}

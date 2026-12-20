@@ -9,11 +9,10 @@ export function buildStore(T, world, m, target, store = stores.in) {
   const { byId, formatPrice } = store
   const my = store.market === 'my'
   const malayBays = ['Susu', 'Tenusu', 'Minuman', 'Teh & kopi', 'Barang dapur', 'Rempah', 'Snek', 'Pantri']
-  const { box, panel, rod, add, finish } = parts(T, world)
+  const { box, panel, rod, addMatrix, finish } = parts(T, world)
   const cream = m.paint(0xffeed5)
   const ceiling = m.paint(0x967454)
   const shadow = m.paint(0x3f2f1b)
-  const grass = m.paint(0x42690d)
   const greenTrim = m.paint(0x31553d)
   const lamp = new T.MeshBasicMaterial({ color: 0xfff2b4 })
   const glass = new T.MeshBasicMaterial({ color: 0xd9edf9, transparent: true, opacity: .085, depthWrite: false })
@@ -29,6 +28,14 @@ export function buildStore(T, world, m, target, store = stores.in) {
     const label = name + '  ' + formatPrice(item.price)
     const face = m.sign(label, 564, 118, 63, '#fff6de', '#183928', 10)
     panel(face, x, y, z, width, width * .21, yaw)
+  }
+
+  function packTicket(id, name, x, y, z, width) {
+    const item = byId[id]
+    const title = m.sign(name, 600, 103, 76, '#fff9e6', '#143d28', 12)
+    const price = m.sign(item.packSize + '   ·   ' + formatPrice(item.price), 600, 100, 78, '#154830', '#fffdf0', 12)
+    panel(title, x, y + width * .082, z, width, width * .17, right)
+    panel(price, x, y - width * .082, z, width, width * .17, right)
   }
 
   // The open strip between the fruit island and the chilled wall is the walkable area.
@@ -53,15 +60,22 @@ export function buildStore(T, world, m, target, store = stores.in) {
     const z = 6.2 - i * 1.66
     const id = greens[i]
     panel(m.foliage, -4.19, 3, z, 1.67, 1.8, right)
-    panel(m.vegetables, -4.04, 1.39, z, 1.66, 2.1, right)
-    target(id, -4.01, 1.43, z, 1.66, 2.16, right)
-    box(m.green, -4, 1.82, z, .08, .32, 1.66)
-    panel(m.productMaterials[byId[id].tile], -3.94, 1.82, z + .51, .29, .29, right)
-    ticket(id, byId[id].name.split(' (')[0], -3.94, 1.82, z - .17, .99, right)
+    box(m.enamel, -4.18, 1.52, z, .12, 2.30, 1.66)
+    target(id, -3.91, 2.37, z, 1.66, .55, right)
+    target(id, -3.91, 1.24, z, 1.66, 1.71, right)
+    // Sealed trays face out on the wall, above the fruit island's sightline.
+    for (const y of [.63, 1.105, 1.58, 2.37]) {
+      box(m.oak, -4.02, y - .24, z, .35, .04, 1.66)
+      for (let col = -1; col <= 1; col++) {
+        m.produce.stock(addMatrix, target, id, -4.025, y, z + col * .532, .51, .075)
+      }
+    }
+    box(m.green, -3.99, 1.98, z, .235, .316, 1.66)
+    packTicket(id, byId[id].name.split(' (')[0], -3.865, 1.98, z, .91)
     box(m.oakTrim, -4.04, 2.93, z - .83, .21, 1.71, .067)
-    box(m.oak, -3.99, 2.41, z, .24, .075, 1.66)
+    box(m.oak, -3.99, 2.65, z, .24, .075, 1.66)
     box(m.oakTrim, -3.99, 3.28, z, .24, .055, 1.66)
-    panel(m.icons[8], -3.82, 2.44 + random() * .25, z + .4, 1.08, .96, 1.11)
+    panel(m.icons[8], -3.82, 2.84 + random() * .25, z + .4, 1.08, .96, 1.11)
   }
 
   // A wood-clad bakery wall and a freestanding display at the end of the aisle.
@@ -145,61 +159,33 @@ export function buildStore(T, world, m, target, store = stores.in) {
     panel(m.icons[8], 2, 2.48, z, .86, .93, -right)
   }
 
-  // Tiered crates and real meshes for the round fruit.
-  const { apple, round } = m.fruitShapes
-  const leaf = new T.SphereGeometry(1, 7, 5)
-  const fruitTypes = [0, 0, 1, 2, 3, 1, 0, 1, 2, 2]
+  // Sloping timber bays keep every row visible from the aisle. The pack
+  // fronts and shelf tickets share the same fixed quantity and price.
   const labels = my
-    ? ['Fuji', 'Epal merah', 'Mangga', 'Oren', 'Pisang', 'Jambu batu', 'Buah naga', 'Limau bali', 'Anggur', 'Kiwi']
-    : ['Shimla', 'Ambri', 'Mosambi', 'Oranges', 'Bananas', 'Guava', 'Anar', 'Papaya', 'Grapes', 'Kiwi']
-  const colours = { guava: 0xa1d34b, pomegranate: my ? 0xec3969 : 0xa21b36, papaya: my ? 0xcada59 : 0xffb738, grapes: 0x4a315d, kiwi: 0x977044 }
+    ? ['Fuji apples', 'Epal merah', 'Mangga', 'Oren', 'Pisang', 'Jambu batu', 'Buah naga', 'Limau bali', 'Anggur', 'Kiwi']
+    : ['Shimla apples', 'Ambri apples', 'Mosambi', 'Oranges', 'Bananas', 'Guava', 'Anar', 'Papaya', 'Grapes', 'Kiwi']
   for (let i = 0; i < crates.length; i++) {
     const z = 5.12 - 1.3 * i
     const id = crates[i]
-    const type = fruitTypes[i]
-    const skin = colours[id] ? m.paint(colours[id], { vertexColors: true }) : [m.apple, m.mango, m.orange][type]
-    target(id, -2.115, 1.301, z, 1.3, 1.965, right, .283 - right)
-    target(id, -1.16, .53, z, 1.3, 1.06, right)
+    target(id, -2.115, 1.291, z, 1.3, 1.91, right, .34 - right)
+    target(id, -1.16, .49, z, 1.3, .98, right)
     box(m.enamel, -2.17, .41, z, 1.78, .82, 1.30)
     box(greenTrim, -1.277, .43, z, .02, .67, 1.255)
     box(m.black, -2.14, .043, z, 1.78, .086, 1.304)
-    box(m.oak, -1.23, .825, z, .112, .20, 1.307)
-    box(m.oakTrim, -1.249, .709, z, .108, .035, 1.30)
-    ticket(id, labels[i], -1.17, .815, z - .07, .465, right)
-    box(m.oak, -1.229, .904, z, .125, .04, 1.301)
-    box(shadow, -2.1, 1.017, z, 1.78, .09, 1.305, [0, 0, -.283])
-    for (const end of [-.635, .635]) box(m.oak, -2.10, 1.15, z + end, 1.83, .238, .045, [0, 0, -.283])
-    box(m.oak, -3, 1.04, z, .12, .86, 1.31)
-    if (type >= 3) {
-      for (let row = 0; row < 5; row++) {
-        for (let j = 0; j < 5; j++) {
-          panel(m.icons[type], -1.43 - row * .319, .997 + .099 * row, z + .253 * (j - 2), .43, .4, 1.13 + random() * .82, random() * 1.15 - .575)
-        }
-      }
-      continue
-    }
-    for (let row = 0; row < 8; row++) {
-      for (let j = 0; j < 6; j++) {
-        const x = -1.38 - row * .209 + random() * .051
-        const height = .932 + row * .061 + random() * .07 + Math.sin(j * .595) * .052
-        const depth = z + (j - 2.5) * .20 + (row % 2) * .036 + random() * .04 - .031
-        const scale = .099 + random() * .022
-        const tint = new T.Color().setScalar(.69 + .38 * random())
-        if (type === 1) tint.g *= .36 + random() * .88
-        if (type === 2) tint.g *= .71 + random() * .59
-        if (id === 'grapes') {
-          for (let k = 0; k < 8; k++) {
-            add(round, skin, [x + (k % 2) * .084, height + ((k >> 1) % 2) * .076, depth + (k >> 2) * .084],
-              [.057, .06, .057], undefined, tint)
-          }
-          continue
-        }
-        add(type === 0 ? apple : round, skin, [x, height, depth],
-          [scale, scale * (type === 1 ? 1.23 : 1), scale], [random() * .51 - .255, random() * 6, random() * .72 - .36], tint)
-        if (type === 0 || random() < .18) {
-          rod(shadow, [x, height + .073, depth], [x + .022, height + .13, depth + .012], .005)
-          if (random() < .32) add(leaf, grass, [x + .035, height + .114, depth], [.049, .006, .022], [random() * .75, random() * 3, .3])
-        }
+    box(m.oak, -1.23, .779, z, .112, .31, 1.307)
+    box(m.oakTrim, -1.249, .628, z, .108, .035, 1.30)
+    packTicket(id, labels[i], -1.17, .78, z, .79)
+    box(m.oak, -1.229, .924, z, .125, .04, 1.301)
+    box(shadow, -2.11, 1.038, z, 1.88, .09, 1.305, [0, 0, -.34])
+    for (const end of [-.635, .635]) box(m.oak, -2.10, 1.154, z + end, 1.87, .21, .045, [0, 0, -.34])
+    box(m.oak, -3, 1.115, z, .12, .85, 1.31)
+    for (let row = 0; row < 4; row++) {
+      const x = -1.47 - row * .416
+      const y = 1.04 + row * .148
+      box(m.oakTrim, x + .01, y - .174, z, .406, .079, 1.225)
+      box(m.oak, x + .199, y - .136, z, .037, .097, 1.225)
+      for (let col = -1; col <= 1; col++) {
+        m.produce.stock(addMatrix, target, id, x, y, z + col * .407, .393, -.89, (random() - .5) * .041)
       }
     }
   }
@@ -219,10 +205,10 @@ export function buildStore(T, world, m, target, store = stores.in) {
   hanging(m.sign(my ? '02   Tenusu' : '02   Dairy', 896, 216, 112, '#123e2d', '#fff8e3'), 1.38, 2.64, -.48, 1.53, -.24)
   for (const [id, z] of [['ambri', 3.22], ['grapes', -4.85]]) {
     const board = m.sign(offer(byId[id]).toUpperCase().replace(' ', '\n'), 460, 494, 174, '#f34a0c', '#fff6df', 40)
-    target(id, -2.18, 1.79, z, .45, .48, .57)
-    rod(m.oakTrim, [-2.18, 1.06, z], [-2.18, 1.558, z], .016)
-    panel(board, -2.18, 1.79, z, .437, .467, .57)
-    panel(board, -2.18, 1.79, z, .437, .467, .57 + halfTurn)
+    target(id, -2.18, 1.97, z, .45, .48, .57)
+    rod(m.oakTrim, [-2.18, 1.06, z], [-2.18, 1.74, z], .016)
+    panel(board, -2.18, 1.97, z, .437, .467, .57)
+    panel(board, -2.18, 1.97, z, .437, .467, .57 + halfTurn)
   }
   box(lamp, -.12, 3.53, -9.32, 4.23, .04, .045)
   finish()

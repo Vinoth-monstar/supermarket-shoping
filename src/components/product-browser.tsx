@@ -1,16 +1,22 @@
 import { ArrowUpRight, Plus, Search, X } from 'lucide-react'
-import { categories, offer, stores, type Product, type Store } from '@/lib/catalog'
+import { categories, offer, productLabel, stores, type Product, type Store } from '@/lib/catalog'
 
 export function ProductImage({ product }: { product: Product }) {
   const index = product.tile % 40
-  return <span aria-hidden="true" className={'product-photo' + (product.tile < 20 ? ' produce-photo' : '')}
+  const photo = <span aria-hidden="true" className="product-photo"
     style={{ backgroundImage: product.tile < 40 ? 'var(--packs0)' : 'var(--packs1)',
       backgroundPosition: (index % 8) * 100 / 7 + '% ' + Math.floor(index / 8) * 25 + '%' }} />
+  if (!product.packSize) return photo
+  return <span className="product-photo produce-pack" aria-hidden="true"
+    style={{ backgroundPosition: index % 5 * 25 + '% ' + Math.floor(index / 5) * 100 / 3 + '%' }}>
+    {photo}
+  </span>
 }
 
 export function Price({ product }: { product: Product }) {
   const { formatPrice } = stores[product.market]
-  return <span className="price">{formatPrice(product.price)}{product.original && <del>{formatPrice(product.original)}</del>}</span>
+  return <span className="price">{formatPrice(product.price)}{product.original && <del>{formatPrice(product.original)}</del>}
+    {product.packSize && <span className="per-pack">/ pack</span>}</span>
 }
 
 type Props = {
@@ -61,7 +67,7 @@ export function ProductBrowser({ store, query, category, deals, basket, onSearch
                 <Price product={product} />
               </span>
             </button>
-            <button className="quick-add" aria-label={'Add ' + product.name} disabled={basket[product.id] >= 99} onClick={() => onAdd(product.id)}>
+            <button className="quick-add" aria-label={'Add ' + productLabel(product)} disabled={basket[product.id] >= 99} onClick={() => onAdd(product.id)}>
               {basket[product.id] || null} <Plus size={17} />
             </button>
           </li>

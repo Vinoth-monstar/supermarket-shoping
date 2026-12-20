@@ -4,6 +4,7 @@ import demoQR from '../brand/sample-qr.svg'
 import { buildStore, createFloor } from './architecture.js'
 import { createTargets, viewpoint } from './targets.js'
 import { makeRegister, tillView } from './register.js'
+import { productLabel } from '../lib/catalog'
 import { makeTrolley } from './trolley.js'
 import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 
@@ -40,6 +41,30 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
   const ambient = new T.HemisphereLight(0xfff9ef, 0xffd9af, 1.22)
   scene.add(light, fill, ambient)
   cartScene.add(light.clone(), fill.clone(), ambient.clone())
+  // Render all 20 pack thumbnails in one pass before sizing the live view.
+  // This keeps the number of pieces on the card identical to the shelf.
+  const thumbnails = new T.Scene()
+  thumbnails.background = new T.Color(0xffffff)
+  thumbnails.add(light.clone(), fill.clone(), ambient.clone())
+  const overhead = new T.OrthographicCamera(-.5, 4.5, .5, -3.5, .1, 10)
+  overhead.position.z = 3
+  for (const product of store.products) {
+    if (!product.packSize) continue
+    const tray = m.produce.pick(product.id, .93)
+    tray.position.set(product.tile % 5, -Math.floor(product.tile / 5), 0)
+    tray.rotation.set(-.12, .075, -.052)
+    thumbnails.add(tray)
+  }
+  renderer.setSize(800, 640, false)
+  renderer.clear()
+  renderer.render(thumbnails, overhead)
+  const main = canvas.closest('main')
+  if (main) {
+    main.style.setProperty('--produce', 'url(' + canvas.toDataURL('image/webp', .92) + ')')
+    main.dataset.trays = 'ready'
+  }
+  thumbnails.clear()
+
   const targets = createTargets(T)
   buildStore(T, world, m, targets.register, store)
   const register = makeRegister(T, world, m, logo, qr, store)
@@ -54,7 +79,6 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
     tooltip.hidden = true
     if (surface) {
       pointer.position.copy(surface.center)
-      if (surface.center.x < -3.9) pointer.position.y = 1.82
       if (surface.center.z === -8.36) pointer.position.y = 1.27
       pointer.position.addScaledVector(surface.u, -.32 * surface.width)
     }
@@ -333,7 +357,7 @@ export async function startMarket(canvas, tooltip, onShelfTap, onActivity, onFai
       tooltip.hidden = !(unit || surface) || !!destination || event.pointerType !== 'mouse'
       if (!tooltip.hidden) {
         const item = byId[(unit ?? surface).id]
-        tooltip.textContent = unit ? 'Remove 1 × ' + item.name : 'Add ' + item.name + ' · ' + formatPrice(item.price)
+        tooltip.textContent = unit ? 'Remove 1 × ' + productLabel(item) : 'Add ' + productLabel(item) + ' · ' + formatPrice(item.price)
         tooltip.style.left = clamp(event.offsetX + 16, 8, canvas.clientWidth - tooltip.offsetWidth - 10) + 'px'
         tooltip.style.top = Math.max(event.offsetY - tooltip.offsetHeight - 12, 7) + 'px'
       }

@@ -14,8 +14,8 @@ export function removeUnit(cart: Cart, key: number): Cart {
 // earlier product. Decreasing a quantity takes the most recent one out first.
 export function changeQuantity(cart: Cart, id: string, quantity?: number): Cart {
   const current = cart.units.reduce((n, unit) => n + Number(unit.id === id), 0)
-  const target = Math.max(0, Math.min(99, quantity ?? current + 1))
-  if (target === current) return cart
+  const target = Math.max(0, Math.min(99, quantity === undefined ? current + 1 : Math.trunc(quantity)))
+  if (!Number.isFinite(target) || target === current) return cart
   if (target < current) {
     let keep = target
     return { ...cart, units: cart.units.filter(unit => unit.id !== id || keep-- > 0) }

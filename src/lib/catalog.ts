@@ -8,16 +8,16 @@ export type Market = 'in' | 'my'
 type Listing = [id: string, name: string, unit: string, price: number, original: number | null, source: string]
 const listings: Record<string, Listing[]> = {
   'Fruits': [
-    ['apples', 'Shimla apples', '4 pcs · 510–560 g', 12500, 16875, '40033819/fresho-apple-shimla-4-pcs/'],
+    ['apples', 'Shimla apples', '4 pcs', 12500, 16875, '40033819/fresho-apple-shimla-4-pcs/'],
     ['ambri', 'Kashmir Ambri apples', '1 kg', 28300, 35375, '10000394/fresho-apple-ambri-1-kg/'],
     ['mosambi', 'Sweet lime (mosambi)', '1 kg', 8300, 10500, '40203347/fresho-mosambi-economy-1-kg/'],
     ['oranges', 'Nagpur oranges', '1 kg', 9600, 15125, '10000266/fresho-orange-nagpur-regular-1-kg/'],
     ['bananas', 'Robusta bananas', '1 kg', 5100, 8875, '10000025/fresho-banana-robusta-1-kg/'],
     ['guava', 'Guava', '1 kg', 11400, 14250, '10000369/fresho-guava-1-kg/'],
     ['pomegranate', 'Pomegranate', '1 kg', 15900, 27625, '40120006/fresho-pomegranate-small-1-kg/'],
-    ['papaya', 'Papaya', '1 pc · 800 g–1.4 kg', 7500, 9500, '10000152/fresho-papaya-medium-1-pc/'],
+    ['papaya', 'Papaya', '1 pc', 7500, 9500, '10000152/fresho-papaya-medium-1-pc/'],
     ['grapes', 'Bangalore Blue grapes', '1 kg', 9000, 11375, '20001009/fresho-grapes-bangalore-blue-1-kg/'],
-    ['kiwi', 'Green kiwi', '3 pcs · 220–260 g', 10500, 13125, '20000911/fresho-kiwi-green-3-pcs/'],
+    ['kiwi', 'Green kiwi', '3 pcs', 10500, 13125, '20000911/fresho-kiwi-green-3-pcs/'],
   ],
   'Vegetables': [
     ['onion', 'Onions', '1 kg', 7450, 9500, '10000148/fresho-onion-1-kg/'],
@@ -29,7 +29,7 @@ const listings: Record<string, Listing[]> = {
     ['bhindi', 'Bhindi (okra)', '250 g', 1900, 2500, '10000143/fresho-ladies-finger-250-g/'],
     ['carrot', 'Orange carrots', '1 kg', 9000, 11250, '10000070/fresho-carrot-orange-1-kg/'],
     ['garlic', 'Garlic', '250 g', 5250, 9500, '10000115/fresho-garlic-250-g/'],
-    ['cauliflower', 'Cauliflower', '1 pc · 400–600 g', 5350, 6875, '10000074/fresho-cauliflower-1-pc/'],
+    ['cauliflower', 'Cauliflower', '1 pc', 5350, 6875, '10000074/fresho-cauliflower-1-pc/'],
   ],
   'Dairy': [
     ['milk', 'Amul Taaza toned milk', '1 L', 8000, null, '306926/amul-homogenised-toned-milk-1-l-carton/'],
@@ -109,14 +109,25 @@ const listings: Record<string, Listing[]> = {
   ],
 }
 
+// One cart unit always means one sealed pack. Piece-based listings use
+// their guaranteed count, so no estimate or weighing step enters the bill.
+function saleUnit(category: string, size: string) {
+  if (category !== 'Fruits' && category !== 'Vegetables') return { unit: size, packSize: null }
+  return { unit: size.replace(/ pcs?$/, '-piece') + ' pack', packSize: size }
+}
+
 export const categories = ['All products', ...Object.keys(listings)]
 export const products = Object.entries(listings).flatMap(([category, rows]) =>
-  rows.map(([id, name, unit, price, original, source]) => ({ id, name, category, unit, price, original, source }))
+  rows.map(([id, name, unit, price, original, source]) => ({ id, name, category, ...saleUnit(category, unit), price, original, source }))
 ).map((item, tile) => ({
   ...item, tile, market: 'in' as Market,
   keywords: item.id + ' ' + item.source.split('/')[1].split(/-\d/)[0],
 }))
 export type Product = typeof products[number]
+export function productLabel(item: Product) {
+  return item.packSize ? item.name + ' · ' + item.unit : item.name
+}
+
 export const byId = Object.fromEntries(products.map(item => [item.id, item]))
 
 const ringgit = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -132,7 +143,7 @@ export function formatPrice(paise: number) {
 const malaysianProducts: Product[] = products.map(({ id, tile, category }) => {
   const [name, unit, price, original, source] = malaysia[id]
   const keywords = malayKeywords[id] ?? ''
-  return { id, tile, category, name, unit, price, original, source, keywords, market: 'my' }
+  return { id, tile, category, name, ...saleUnit(category, unit), price, original, source, keywords, market: 'my' }
 })
 
 export const stores = {
