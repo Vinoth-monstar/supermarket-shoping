@@ -1,6 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
-import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUp, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Wheat, X } from 'lucide-react'
+import { Apple, ArrowLeft, ArrowRight, Carrot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUp, Coffee, Cookie, CookingPot, Croissant, CupSoda, Map, Milk, Minus, Navigation, Plus, ReceiptText, Search, ShoppingBasket, ShoppingCart, SkipForward, Soup, Tag, Volume2, VolumeX, Wheat, X } from 'lucide-react'
 import { ProductBrowser, ProductImage, Price } from '@/components/product-browser'
 import { billFor, changeQuantity, emptyCart, removeUnit, type Cart, type Unit } from '@/lib/cart'
 import { DigitalReceipt } from '@/components/digital-receipt'
@@ -10,6 +10,7 @@ import { demoReceipt, readReceipt, rememberReceipt, type PaymentMethod, type Rec
 import { BasketDrawer } from '@/components/basket-drawer'
 import { categories, offer, productLabel, stores, type Product, type Market } from '@/lib/catalog'
 import { groceryImages } from '@/market/groceries'
+import { createStoreAudio } from '@/market/audio'
 import type { MarketView } from '@/market/scene'
 
 const defaults = { q: '', category: 'All products' }
@@ -53,11 +54,15 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   const [selected, setSelected] = useState<string | null>('apples')
   const [atEntry, setAtEntry] = useState(true)
   const [cart, setCart] = cartState
+  const [audio] = useState(createStoreAudio)
+  const [soundOn, setSoundOn] = useState(true)
+  const previousUnits = useRef(cart.units)
   const [shelfNotice, setShelfNotice] = useState<{ message: string } | null>(null)
   const [removal, setRemoval] = useState<{ unit: Unit, before: Cart, after: Cart } | null>(null)
   const [showTapHint, setShowTapHint] = useState(false)
   const hinted = useRef(false)
   const [stage, setStage] = useState<'shopping' | 'walking' | 'billing' | 'success'>('shopping')
+  const previousStage = useRef(stage)
   const [method, setMethod] = useState<PaymentMethod | null>(null)
   const [pending, setPending] = useState<Receipt | null>(null)
   const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null)
@@ -68,6 +73,15 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   const neighbours = product ? products.filter(p => p.category === product.category) : []
   const quantity = product ? basket[product.id] || 0 : 0
   const canUndo = removal && removal.after === cart && !panel && !pending && (stage === 'shopping' || stage === 'billing')
+
+  useEffect(() => audio.mount(setSoundOn), [audio])
+
+  useEffect(() => {
+    if (stage === previousStage.current) return
+    previousStage.current = stage
+    if (stage === 'billing') audio.scan(count)
+    if (stage === 'success') audio.success()
+  }, [stage, count, audio])
 
   // The scene tracks where each physical unit came from, including duplicates.
   const addFromShelf = useEffectEvent((id: string) => {
@@ -145,6 +159,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
     const main = el.closest('main')!
     function fail() {
       if (cancelled) return
+      audio.roll(0)
       setStatus('fallback')
       setStage(stage => stage === 'walking' ? 'billing' : stage)
     }
@@ -154,7 +169,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       return startMarket(el, handle.current!, tooltip.current!, addFromShelf, () => {
         setAtEntry(false)
         setSelected(null)
-      }, fail, removeFromTrolley, store, images)
+      }, fail, removeFromTrolley, store, images, audio)
     }).then(instance => {
       if (!instance) return
       if (cancelled) return instance.dispose()
@@ -169,7 +184,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       view.current?.dispose()
       view.current = null
     }
-  }, [retry, market, store])
+  }, [retry, market, store, audio])
 
   useEffect(() => {
     const element = dialog.current!
@@ -183,8 +198,17 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
   }, [panel, status, pending])
 
   useEffect(() => {
-    if (status === 'ready') view.current?.updateCart(cart.units, bill, paid, method)
-  }, [cart, bill, paid, method, status])
+    // Compare committed units so an undo, a restored country basket and
+    // payment clearing the trolley don't replay unrelated shopping sounds.
+    const before = previousUnits.current
+    const units = cart.units
+    previousUnits.current = units
+    const added = units.length > before.length ? units.find((unit, i) => unit !== before[i]) : undefined
+    if (!paid && units.length < before.length) audio.lift()
+    const animated = status === 'ready' && view.current && !panel
+    if (added && !animated) audio.land(byId[added.id])
+    if (status === 'ready') view.current?.updateCart(units, bill, paid, method, animated ? added : undefined)
+  }, [cart, bill, paid, method, status, panel, audio, byId])
 
   function updateQuantity(id: string, value?: number) {
     setCart(previous => changeQuantity(previous, id, value))
@@ -251,6 +275,10 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       <a className="builder-credit" href="https://monstarx.com/" target="_blank" rel="noopener noreferrer">
         Built with <img src={monstarx} alt="MonstarX" width="89" height="24" />
       </a>
+      <button className="sound-toggle" aria-label="Store sounds" aria-pressed={soundOn}
+        title={soundOn ? 'Mute store sounds' : 'Enable store sounds'} onClick={() => setSoundOn(audio.toggle())}>
+        {soundOn ? <Volume2 /> : <VolumeX />}
+      </button>
       <label className="store-selector">
         <span aria-hidden="true">{store.flag}</span><b>{store.name}</b><ChevronDown size={15} />
         <select aria-label="Store country" value={market}
@@ -345,7 +373,7 @@ function Shop({ market, cartState }: { market: Market, cartState: [Cart, Dispatc
       onClick={e => { if (e.target === e.currentTarget) closePanel() }}>
       {panel && <div className="drawer">
         <header><h2 id="panel-title">{panel === 'checkout' && market === 'in' ? 'MonBill · Your bill' : titles[panel]}</h2><button aria-label="Close panel" onClick={closePanel}><X /></button></header>
-        {panel === 'receipt' && lastReceipt && <DigitalReceipt receipt={lastReceipt} />}
+        {panel === 'receipt' && lastReceipt && <DigitalReceipt receipt={lastReceipt} onPrint={() => audio.print()} />}
         {panel === 'cart' && lastReceipt && <button className="previous-receipt" onClick={() => {
           dialog.current?.scrollTo(0, 0)
           setPanel('receipt')

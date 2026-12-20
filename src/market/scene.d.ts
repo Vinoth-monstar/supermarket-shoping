@@ -1,11 +1,12 @@
 import type { PaymentMethod, Receipt } from '../lib/receipt'
 import type { Store } from '../lib/catalog'
 import type { Bill, Unit } from '../lib/cart'
+import type { StoreAudio } from './audio'
 
 export interface MarketView {
   go: (id: string) => void
   clearSelection: () => void
-  updateCart: (units: Unit[], bill: Bill, receipt: Receipt | null, method: PaymentMethod | null) => void
+  updateCart: (units: Unit[], bill: Bill, receipt: Receipt | null, method: PaymentMethod | null, added?: Unit) => void
   checkout: (onArrival: () => void) => void
   skipWalk: () => void
   resumeShopping: () => void
@@ -22,4 +23,5 @@ export function startMarket(
   onRemove: (unit: Unit) => boolean,
   store: Store,
   atlases: string[],
+  audio: StoreAudio,
 ): Promise<MarketView>

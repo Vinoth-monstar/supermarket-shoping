@@ -13,7 +13,7 @@ import { flyToShelf, returnFlight, shelfFlight } from './flight.js'
 const entrance = { x: -.28, z: 5.25, yaw: .13, pitch: -.046 }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases) {
+export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivity, onFailure, onRemove, store, atlases, audio) {
   const { byId, formatPrice } = store
   // MonstarX owns package.json. Use the pinned browser ESM distribution for
   // both local development and preview, without an external runtime request.
@@ -218,6 +218,9 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     const dx = pose.x - oldX, dz = pose.z - oldZ
     const travel = Math.hypot(dx, dz)
     const turn = pose.yaw - lastYaw
+    // Only ongoing travel produces wheel noise. A jump to a destination
+    // (Skip walk or reduced motion) finishes in one frame.
+    audio.roll(walk || destination || driver.moving ? travel / dt : 0, turn / dt)
     const forward = -dx * Math.sin(pose.yaw) - dz * Math.cos(pose.yaw)
     const lastBob = ride.bob
     step(dt, travel, forward, turn, reducedMotion.matches)
@@ -254,6 +257,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
       if (reducedMotion.matches || flight.elapsed >= flight.duration) {
         world.remove(flight.mesh)
         returns.delete(unit)
+        audio.shelf()
         dirty = true
       } else {
         flyToShelf(flight, flight.elapsed / flight.duration)
@@ -435,6 +439,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
     invalidate()
   }
   function stop() {
+    audio.roll(0)
     tooltip.hidden = true
     gesture = null
     keys.clear()
@@ -478,7 +483,7 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
         invalidate()
       }
     },
-    updateCart(units, bill, receipt, method) {
+    updateCart(units, bill, receipt, method, added) {
       tooltip.hidden = true
       // Undo may arrive before landing. Retire the travelling copy before
       // restoring the unit to its basket slot.
@@ -488,7 +493,10 @@ export async function startMarket(canvas, handle, tooltip, onShelfTap, onActivit
           returns.delete(unit)
         }
       }
-      trolley.setGoods(units, reducedMotion.matches, launches)
+      const onLand = added ? () => audio.land(byId[added.id]) : undefined
+      const dropping = trolley.setGoods(units, reducedMotion.matches, launches, added, onLand)
+      if (dropping) audio.pick()
+      else onLand?.()
       launches.clear()
       register.update(bill, receipt, method)
       dirty = true

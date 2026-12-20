@@ -1,4 +1,5 @@
 import { parts } from './materials.js'
+import { feedDuration, printDelay } from './soundbank.ts'
 
 // Counter coordinates are local, with +Z pointing toward the shopper.
 export const counter = { x: .41, z: 10.15 }
@@ -271,11 +272,12 @@ export function makeRegister(T, world, m, logo, qr, store) {
     slip.visible = !!receipt
     if (receipt) printReceipt(receipt)
     printing = !!receipt
-    feed = 0
+    // Leave room for the payment chime before the motor starts.
+    feed = receipt ? -printDelay / feedDuration : 0
   }
   function tick(dt, instant) {
-    if (printing) feed = instant ? 1 : Math.min(1, feed + dt / .78)
-    const length = .01 + .389 * feed
+    if (printing) feed = instant ? 1 : Math.min(1, feed + dt / feedDuration)
+    const length = .01 + .389 * Math.max(0, feed)
     slip.scale.y = length
     slip.position.set(-.957, 1.24 + Math.cos(.19) * length / 2, .064 - Math.sin(.19) * length / 2)
     return printing && feed < 1

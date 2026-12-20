@@ -226,7 +226,8 @@ export function makeTrolley(T, m, store = stores.in) {
 
   let overflow = 0
   let mostRecent = -1
-  function setGoods(units, instant, launches) {
+  function setGoods(units, instant, launches, added, onLand) {
+    let waitingForImpact = false
     const extra = Math.max(0, units.length - slots.length)
     if (extra !== overflow) {
       overflow = extra
@@ -267,6 +268,8 @@ export function makeTrolley(T, m, store = stores.in) {
       if (previous && previous.position.equals(end)) return
       const mesh = previous?.mesh ?? makeItem(id)
       const dropping = !previous && key > mostRecent && !instant
+      const impact = dropping && unit === added ? onLand : previous?.impact
+      if (impact && unit === added) waitingForImpact = true
       const flight = dropping && launches?.get(key)
       const contact = previous?.contact ?? new T.Mesh(label, m.contact)
       if (!previous) {
@@ -281,13 +284,14 @@ export function makeTrolley(T, m, store = stores.in) {
       if (dropping && !flight) start.add(new T.Vector3(i % 2 ? .24 : -.24, .49, -.32))
       placed.set(key, {
         mesh, contact, slot: i, position: end, start, roll, size: size / .176, dropping,
-        flight, inFlight: dropping,
+        flight, inFlight: dropping, impact,
         elapsed: flight ? -1 : instant || (!previous && !dropping) ? 1 : 0,
         initialSize: previous ? mesh.scale.x : size / .176,
         initialRoll: flight ? 0 : previous ? mesh.rotation.z : roll + (i % 2 ? -.6 : .6),
       })
     })
     mostRecent = Math.max(mostRecent, units.at(-1)?.key ?? -1)
+    return waitingForImpact
   }
 
   function tick(dt, instant, portrait, ride) {
@@ -300,6 +304,10 @@ export function makeTrolley(T, m, store = stores.in) {
       const t = entry.elapsed = instant ? 1 : entry.elapsed < 0 ? 0 : Math.min(1, entry.elapsed + dt / duration)
       const u = dropping ? Math.min(1, t / .78) : t
       entry.inFlight = dropping && u < 1
+      if (entry.impact && !entry.inFlight) {
+        entry.impact()
+        entry.impact = undefined
+      }
       let ease
       if (flight) {
         ease = flyToSlot(mesh.position, flight, position, u)

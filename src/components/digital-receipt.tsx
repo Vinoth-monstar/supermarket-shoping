@@ -3,7 +3,7 @@ import { Download, Printer, ShoppingBasket } from 'lucide-react'
 import { stores } from '@/lib/catalog'
 import { downloadReceipt, methodName, receiptDate, type Receipt } from '@/lib/receipt'
 
-export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
+export function DigitalReceipt({ receipt, onPrint }: { receipt: Receipt, onPrint: () => void }) {
   const { formatPrice, receiptTitle } = stores[receipt.market]
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
@@ -49,7 +49,7 @@ export function DigitalReceipt({ receipt }: { receipt: Receipt }) {
     <div className="receipt-actions">
       {error && <p role="alert">The receipt couldn’t be saved. Try Print instead.</p>}
       <button className="primary" onClick={save} disabled={saving}><Download size={19} />{saving ? 'Saving…' : 'Download receipt'}</button>
-      <button className="print-button" aria-label="Print receipt" title="Print receipt" onClick={() => window.print()}><Printer size={20} /></button>
+      <button className="print-button" aria-label="Print receipt" title="Print receipt" onClick={() => { onPrint(); window.print() }}><Printer size={20} /></button>
     </div>
   </>
 }
